@@ -17,10 +17,12 @@ import com.example.monitor.recycler.RecyclerEvent;
  *   <li>faults: rate = model faults per day x profile multiplier; a jam is followed by JAM_RECOVERY</li>
  *   <li>customer transactions: a deposit (READ_NOTE, NOTE_STACKING, CREDIT_NOTE, then stored for recycling
  *       or sent to the cashbox; sometimes rejected) or a payout (DISPENSING, DISPENSED), now and then a
- *       service operation (float, emptying)</li>
+ *       service operation (float, emptying). A float ends with FLOATED or, more often on a unit with many
+ *       faults, with INCOMPLETE_FLOAT</li>
  *   <li>warnings and state changes: cashbox removed/replaced, note held in bezel, reset, disabled ...</li>
  * </ul>
- * Only the fault stream produces FAULT events, so a unit with fault rate 0 never has a fault.
+ * FAULT events come from the fault stream and from floats that stop (INCOMPLETE_FLOAT); a unit with fault
+ * rate 0 never has either.
  */
 public final class EventSimulator {
 
@@ -88,8 +90,15 @@ public final class EventSimulator {
             new Weighted(RecyclerEvent.TIME_OUT, 10),
             new Weighted(RecyclerEvent.PAYOUT_OUT_OF_SERVICE, 6),
             new Weighted(RecyclerEvent.FAIL, 5),
-            new Weighted(RecyclerEvent.SOFTWARE_ERROR, 5),
-            new Weighted(RecyclerEvent.INCOMPLETE_FLOAT, 4));
+            new Weighted(RecyclerEvent.SOFTWARE_ERROR, 5));
+
+    /**
+     * Chance that a float stops before its target (INCOMPLETE_FLOAT instead of FLOATED), per fault per day of the
+     * unit: a NORMAL Duo (0.10 faults a day) gets 5%, a BAD Duo (x8) 40%. At most {@link #MAX_INCOMPLETE_FLOAT}.
+     * INCOMPLETE_FLOAT is not in FAULTS: like in a real machine it only ends a float, it never comes alone.
+     */
+    private static final double INCOMPLETE_FLOAT_PER_FAULT_RATE = 0.5;
+    private static final double MAX_INCOMPLETE_FLOAT = 0.9;
 
     /** Warnings and state changes (never faults). */
     private static final List<Weighted> STATUS = List.of(
@@ -191,7 +200,12 @@ public final class EventSimulator {
             steps.add(rng.nextDouble() < 0.02 ? RecyclerEvent.HALTED : RecyclerEvent.DISPENSED);
         } else {                                             // a service operation
             switch (rng.nextInt(4)) {
-                case 0 -> steps.addAll(List.of(RecyclerEvent.FLOATING, RecyclerEvent.CASHBOX_PAID, RecyclerEvent.FLOATED));
+                case 0 -> {                                  // float: ends finished or stopped, never both
+                    steps.add(RecyclerEvent.FLOATING);
+                    steps.add(RecyclerEvent.CASHBOX_PAID);
+                    steps.add(rng.nextDouble() < incompleteFloatChance(unit)
+                            ? RecyclerEvent.INCOMPLETE_FLOAT : RecyclerEvent.FLOATED);
+                }
                 case 1 -> steps.addAll(List.of(RecyclerEvent.EMPTYING, RecyclerEvent.EMPTIED));
                 case 2 -> steps.addAll(List.of(RecyclerEvent.SMART_EMPTYING, RecyclerEvent.SMART_EMPTIED));
                 default -> steps.add(RecyclerEvent.NOTE_TRANSFERED_TO_STACKER);
@@ -203,6 +217,12 @@ public final class EventSimulator {
             out.add(event(unit, when, step));
             when = when.plusSeconds(1 + rng.nextInt(3));
         }
+    }
+
+    /** Chance that a float of this unit ends with INCOMPLETE_FLOAT; 0 for a unit without faults. */
+    static double incompleteFloatChance(SimUnit unit) {
+        double faultsPerDay = unit.modelFaultsPerDay() * unit.profile().faultMultiplier();
+        return Math.min(MAX_INCOMPLETE_FLOAT, faultsPerDay * INCOMPLETE_FLOAT_PER_FAULT_RATE);
     }
 
     /** Whole part of the expected number, plus one more with the probability of the fraction. */

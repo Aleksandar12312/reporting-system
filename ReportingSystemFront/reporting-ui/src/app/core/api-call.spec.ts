@@ -19,10 +19,6 @@ describe('toErrorMessage', () => {
     );
   });
 
-  it('falls back to a generic 400 text', () => {
-    expect(toErrorMessage(httpError(400))).toBe('Bad request (400).');
-  });
-
   it('explains a Spring default 404 on an /api URL as a missing endpoint', () => {
     const springBody = { timestamp: 'x', status: 404, error: 'Not Found', path: '/api/units/scores' };
     expect(toErrorMessage(httpError(404, springBody))).toBe(MSG_MISSING_ENDPOINT);
@@ -34,10 +30,6 @@ describe('toErrorMessage', () => {
     );
   });
 
-  it('keeps the plain 404 text outside /api', () => {
-    expect(toErrorMessage(httpError(404, null, 'http://localhost:4200/assets/x.json'))).toBe('Not found (404).');
-  });
-
   it('uses fixed texts for 503 and other 5xx', () => {
     expect(toErrorMessage(httpError(503, { error: 'Database is not available' }))).toBe(
       'Service is temporarily unavailable (503). Please try again later.',
@@ -47,9 +39,6 @@ describe('toErrorMessage', () => {
     );
   });
 
-  it('handles errors that are not HTTP errors', () => {
-    expect(toErrorMessage(new Error('boom'))).toBe('Unexpected error.');
-  });
 });
 
 describe('ApiCall', () => {

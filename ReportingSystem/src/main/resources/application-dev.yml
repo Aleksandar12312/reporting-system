@@ -1,8 +1,23 @@
-spring:
+# Two databases (com.example.monitor.config.DataSourceConfig):
+#   source: the original database of the machines (event, unit, ...). The mock writes only here.
+#   dwh:    the data warehouse (primary). The statistics job fills it; the REST API reads it and writes OK/reset.
+# The statistics job reads source and writes only dwh (also its BATCH_ tables and fact_event, the copy of the
+# events). The REST API reads and writes only dwh; it never reads source.
+# createDatabaseIfNotExist=true: the empty dwh schema is created on the first connection.
+app:
   datasource:
-    url: jdbc:mysql://localhost:3306/mock_lincstation?rewriteBatchedStatements=true&nullDatabaseMeansCurrent=true
-    username: root
-    password: root
+    source:
+      url: jdbc:mysql://localhost:3306/mock_lincstation?rewriteBatchedStatements=true&nullDatabaseMeansCurrent=true
+      username: root
+      password: root
+      hikari:
+        pool-name: source-pool
+    dwh:
+      url: jdbc:mysql://localhost:3306/mock_lincstation_dwh?createDatabaseIfNotExist=true&rewriteBatchedStatements=true&nullDatabaseMeansCurrent=true
+      username: root
+      password: root
+      hikari:
+        pool-name: dwh-pool
 
 # All generator rules in one place
 mock:
@@ -35,14 +50,11 @@ mock:
     silent: 5
     dirty-scanner: 8
 
-# Thresholds of the REST API (tier and scope). The window, baseline and fault sources are in the stats: block below.
+# Thresholds of the REST API (tier and component messages). The window, baseline and fault sources are in the stats: block below.
 ranking:
   min-faults: 3            # fewer faults than this = always OK
   watch-ratio: 2.0         # rate >= 2 x model median = WATCH
   critical-ratio: 4.0      # rate >= 4 x model median = CRITICAL
-  part-min-faults: 8       # PART/GENERAL is decided only from this many faults
-  part-share: 0.5          # one component with >= 50% of the faults = PART
-  recurring-days: 14       # a problem back within 14 days after "marked OK" is RECURRING
   # The parts of a machine that get their own message ("something is wrong with ..."), in this order in the API.
   # A unit is compared with the median of its model; something is wrong at >= ratio x the median.
   # A new part = a new block here (+ event_source.part for its events) and a restart; no new table.
@@ -62,6 +74,28 @@ ranking:
       min-days: 3                # at least 3 days of data (in the window, or since "marked OK")
       min-problems: 5            # and at least 5 recycler faults
       ratio: 2.0                 # faults per day >= 2 x model median
+    - id: PAYOUT
+      metric: SHARE
+      work: [DISPENSED]          # payouts finished
+      problems: [ERROR_DURING_PAYOUT, INCOMPLETE_PAYOUT, TIME_OUT]   # payouts that failed
+      min-work: 30               # at least 30 payouts
+      min-problems: 5            # and at least 5 failed
+      ratio: 2.0                 # failed payouts per payout >= 2 x model median
+    - id: JAM
+      metric: SHARE
+      work: [NOTE_STACKED, DISPENSED]                    # notes moved: into the cashbox or paid out
+      problems: [JAMMED, SAFE_NOTE_JAM, UNSAFE_NOTE_JAM] # note jams
+      min-work: 50               # at least 50 notes moved
+      min-problems: 5            # and at least 5 jams
+      ratio: 2.0                 # jams per note moved >= 2 x model median
+    - id: FLOAT
+      metric: SHARE
+      work: [FLOATED, INCOMPLETE_FLOAT]   # every float attempt (topping the payout up to its target level),
+                                          # finished or stopped, so the share never goes above 100%
+      problems: [INCOMPLETE_FLOAT]   # floats that stopped before the target
+      min-work: 2                # floats are rare (a few per window), so the thresholds are low
+      min-problems: 3            # and at least 3 incomplete
+      ratio: 2.0                 # incomplete floats per float attempt >= 2 x model median
 
 # Statistics tables (unit_event_daily, unit_stats, model_stats), kept up to date by the Spring Batch job
 stats:

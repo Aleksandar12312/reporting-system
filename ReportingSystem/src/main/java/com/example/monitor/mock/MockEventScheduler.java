@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,6 +22,7 @@ import com.example.monitor.mock.EventSimulator.MockEvent;
 import com.example.monitor.mock.EventSimulator.Profile;
 import com.example.monitor.mock.EventSimulator.SimUnit;
 import com.example.monitor.mock.MockProperties.ModelRule;
+import com.example.monitor.config.DataSourceConfig;
 
 /**
  * Plays the role of the machines: every 5 minutes (at :00, :05, :10 ... UTC)
@@ -42,7 +44,8 @@ public class MockEventScheduler {
     private final EventWriter writer;
     private final Map<String, Double> faultsPerDayByModel;
 
-    public MockEventScheduler(JdbcTemplate jdbc, MockProperties props, EventWriter writer) {
+    public MockEventScheduler(@Qualifier(DataSourceConfig.SOURCE_JDBC) JdbcTemplate jdbc, MockProperties props,
+                              EventWriter writer) {
         this.jdbc = jdbc;
         this.props = props;
         this.writer = writer;

@@ -2,11 +2,13 @@ package com.example.monitor.mock;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import com.example.monitor.mock.EventSimulator.MockEvent;
+import com.example.monitor.config.DataSourceConfig;
 
 /** Bulk-inserts events into the event table. */
 @Component
@@ -18,7 +20,7 @@ public class EventWriter {
 
     private final JdbcTemplate jdbc;
 
-    public EventWriter(JdbcTemplate jdbc) {
+    public EventWriter(@Qualifier(DataSourceConfig.SOURCE_JDBC) JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 

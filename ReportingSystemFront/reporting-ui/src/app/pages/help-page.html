@@ -1,0 +1,500 @@
+<div class="help">
+  <aside class="help-toc" aria-label="Contents">
+    <strong>Contents</strong>
+    <ol>
+      @for (s of sections; track s.id) {
+        <li><a routerLink="/help" [fragment]="s.id">{{ s.title }}</a></li>
+      }
+    </ol>
+  </aside>
+
+  <article class="help-body">
+    <h1>Help</h1>
+    <p class="lead">
+      Everything you need to find your way through the Reporting System: what it shows, what the colours and
+      numbers mean, how to mark a part as OK, and what to do when a message appears.
+    </p>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="overview">
+      <h2>What the Reporting System does</h2>
+      <p>
+        The Reporting System watches bill-recycler machines (<strong>units</strong>) and shows which ones need
+        attention. It compares every unit with other units of the <strong>same model</strong>, so a unit is only
+        flagged when it does clearly worse than machines like it.
+      </p>
+      <p>It answers two questions, in this order:</p>
+      <ol>
+        <li><strong>Is something wrong with a part?</strong> The <em>scanner</em> (reads the notes, the most important part), the <em>recycler</em> (stores and pays out notes) and the other parts the backend checks (see <a routerLink="/help" fragment="part-problems">Problems</a>).</li>
+        <li><strong>How does the unit do overall?</strong> The <em>tier</em>: how often it fails compared with its model.</li>
+      </ol>
+      <p>
+        The numbers come from the backend and are recalculated about <strong>every 5 minutes</strong>. The time of the
+        last calculation is shown at the top right ("Updated hh:mm"). The window for the statistics is the
+        last <strong>{{ meta.windowDays() }} days</strong>.
+      </p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="start">
+      <h2>Where to start</h2>
+      <ol>
+        <li>Open <a routerLink="/units">Unit faults</a> (the start page). It opens with <strong>scanner problems only</strong>, because the scanner is the most important part.</li>
+        <li>To look at another part, pick it in the <em>Show problems with</em> menu (Scanner, Recycler, Payout, Note jams, Float…). <em>All problems</em> at the end shows units with a problem on any part; <em>All units (no part filter)</em> shows every unit. The number in brackets is how many units have a problem on that part.</li>
+        <li>Click a unit to open it. Read the message at the top: what is wrong and how it compares with similar units.</li>
+        <li>After the part was cleaned, checked or repaired, press <em>Mark … as OK</em> for that part (e.g. <em>Mark scanner as OK</em>).</li>
+      </ol>
+      <p>To jump to a known unit, type its <strong>serial number</strong> in the box at the top and press <em>Open unit</em>. After two characters it suggests matching serial numbers.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="part-problems">
+      <h2>Problems</h2>
+      <p>
+        For every unit the backend checks each part (component) it is configured for – today the
+        <strong>scanner</strong> (the most important one, always shown first), the <strong>recycler</strong>,
+        <strong>payout</strong>, <strong>note jams</strong> and <strong>float</strong>.
+        The list comes from the backend; parts added later appear here and on all pages automatically. Each part gets a status:
+      </p>
+      <table class="help-table">
+        <thead>
+          <tr><th>Status</th><th>Shown as</th><th>Meaning</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="chip chip-PROBLEM">Problem</span></td>
+            <td>chip with the part's name in the list, orange box on the unit page</td>
+            <td>Something is wrong with the part now. If it was marked OK before, the box also shows when and by whom.</td>
+          </tr>
+          <tr>
+            <td><span class="muted">OK</span></td>
+            <td>no box</td>
+            <td>The part does about as well as on similar units.</td>
+          </tr>
+          <tr>
+            <td><span class="chip chip-NODATA">Not enough data</span></td>
+            <td>grey label in <em>All parts</em> on the unit page</td>
+            <td>
+              The backend has too little data to judge the part yet (too few events or days). This is <strong>not</strong>
+              the same as OK – it only means there is nothing to compare yet. Common for <em>Float</em>, because floats are rare.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>The scanner</h3>
+      <p>
+        Measured as the share of <strong>rejected notes</strong> (notes the scanner could not accept, out of all notes it read).
+        Example: <em>"Rejects 30% of notes."</em>
+      </p>
+      <p class="help-hint">A scanner with many rejects <strong>may need cleaning</strong>.</p>
+
+      <h3>The recycler</h3>
+      <p>
+        Measured as <strong>recycler faults per day</strong>. Example: <em>"0.67 faults per day."</em>
+      </p>
+      <p class="help-hint">A recycler with many faults <strong>may need to be checked</strong>.</p>
+
+      @if (otherComponents().length) {
+        <h3>Other parts</h3>
+        <p>The backend also checks these parts:</p>
+        <ul>
+          @for (c of otherComponents(); track c.id) {
+            <li>
+              <strong>{{ partLabel(c.id) }}</strong> –
+              {{ partDescription(c.id) ?? (isShare(c.metric) ? 'measured as the share of problems in its work.' : 'measured as problems per day.') }}
+              <span class="help-hint-inline">{{ partHint(c.id) }}</span>
+            </li>
+          }
+        </ul>
+      }
+
+      <p>
+        A part's value is shown as a <strong>percentage</strong> when it is a share of the work (like the scanner),
+        and as <strong>per day</strong> when it counts problems per day (like the recycler). Payout, note jams and float are shares.
+      </p>
+      <p>
+        The suggestions are hints, not instructions: the system only sees the numbers. The backend decides the status;
+        the page never sets its own limits.
+      </p>
+
+      @if (meta.components()?.length) {
+        <h3>What counts for each part</h3>
+        <div class="table-wrap">
+          <table class="help-table">
+            <thead>
+              <tr><th>Part</th><th>Counted as problems</th><th>Counted as work</th><th>Flagged when</th></tr>
+            </thead>
+            <tbody>
+              @for (c of orderedComponents(); track c.id) {
+                <tr>
+                  <td><strong>{{ partLabel(c.id) }}</strong></td>
+                  <td>@for (e of c.problems; track e; let last = $last) {<span class="fault">{{ e }}</span>@if (!last) {, }} @empty {—}</td>
+                  <td>@for (e of c.work; track e; let last = $last) {<code>{{ e }}</code>@if (!last) {, }} @empty {—}</td>
+                  <td>
+                    at least {{ c.ratio }}× the value of similar units, with enough data
+                    (min. {{ c.minDays }} days, {{ c.minProblems }} problems{{ c.work.length ? ', ' + c.minWork + ' work events' : '' }})
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="how-found">
+      <h2>How problems are found</h2>
+      <p>
+        Every machine sends <strong>events</strong> (a note was read, a note was paid out, a note jammed…).
+        The backend keeps them and, about every 5 minutes, checks each part with the same four steps.
+        Which events belong to which part is set in the backend configuration (<code>ranking.components</code>),
+        not in this page – that is why new parts appear here without changing the page.
+      </p>
+      <ol>
+        <li>
+          <strong>Count the work and the problems.</strong> For each unit it counts the part's <em>work events</em>
+          (what the part did) and <em>problem events</em> (what went wrong), over the last {{ meta.windowDays() }} days,
+          or since the part was last marked OK or the machine was reset.
+        </li>
+        <li>
+          <strong>Turn them into one number.</strong> For most parts this is the <strong>share</strong>:
+          problems ÷ work (e.g. 60 jams in 2,000 moved notes = 3%). The recycler uses <strong>faults per day</strong> instead.
+        </li>
+        <li>
+          <strong>Compare with similar units.</strong> The same number is worked out for every unit of the same model;
+          the middle value (median) is shown as <em>similar units</em>.
+        </li>
+        <li>
+          <strong>Decide.</strong> The part is flagged when its number is at least <strong>2×</strong> the value of similar
+          units <em>and</em> there is enough data (a minimum of work and of problems). With too little data the part is
+          shown as <span class="chip chip-NODATA">Not enough data</span>, never as a problem and never as OK.
+        </li>
+      </ol>
+
+      <h3>The new parts: payout, note jams and float</h3>
+      <p>
+        At first the backend checked only the scanner and the recycler. Three parts were added to its configuration,
+        using events the machines already sent; no new endpoint or field was needed:
+      </p>
+      <div class="table-wrap">
+        <table class="help-table">
+          <thead>
+            <tr><th>Part</th><th>Work (counted as done)</th><th>Problems</th><th>The number</th><th>Enough data</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Payout</strong></td>
+              <td><code>DISPENSED</code></td>
+              <td><span class="fault">ERROR_DURING_PAYOUT</span>, <span class="fault">INCOMPLETE_PAYOUT</span>, <span class="fault">TIME_OUT</span></td>
+              <td>share of payouts that failed</td>
+              <td>at least 30 payouts and 5 problems</td>
+            </tr>
+            <tr>
+              <td><strong>Note jams</strong></td>
+              <td><code>NOTE_STACKED</code>, <code>DISPENSED</code></td>
+              <td><span class="fault">JAMMED</span>, <span class="fault">SAFE_NOTE_JAM</span>, <span class="fault">UNSAFE_NOTE_JAM</span></td>
+              <td>share of moved notes that jammed</td>
+              <td>at least 50 moved notes and 5 jams</td>
+            </tr>
+            <tr>
+              <td><strong>Float</strong></td>
+              <td><code>FLOATED</code></td>
+              <td><span class="fault">INCOMPLETE_FLOAT</span></td>
+              <td>share of float setups (filling the cash stock) that ended incomplete</td>
+              <td>at least 2 floats and 3 problems</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>All three are flagged at 2× similar units.</p>
+      <p><strong>Example.</strong> A unit stacked and paid out 2,000 notes and 60 of them jammed: 3%. Units of the same model jam 1% of their notes. 3% is 3× that – at least 2× – and there were more than 50 notes and 5 jams, so the unit shows <em>"Something is wrong with the note path."</em></p>
+      <p>What this means for you:</p>
+      <ul>
+        <li><strong>More units are WATCH.</strong> Any part with a problem raises a unit's tier to at least WATCH, and there are now five parts that can do that.</li>
+        <li><strong>Float often shows "Not enough data".</strong> Floats are rare, so many units have too few of them to judge. That is expected.</li>
+        <li><strong>The scanner stays first.</strong> It is still the most important part: the list opens with it and it is always shown first.</li>
+      </ul>
+      <p class="muted small">
+        The table above describes the setup when these parts were added. The live setup, read from the backend,
+        is in <a routerLink="/help" fragment="part-problems">What counts for each part</a>.
+      </p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="mark-ok">
+      <h2>Marking a part as OK</h2>
+      <ol>
+        <li>On the unit page press <em>Mark scanner as OK</em>, <em>Mark recycler as OK</em>, <em>Mark payout as OK</em> … (one button per part with a problem), or <em>Mark all as OK</em> (shown when more than one part has a problem).</li>
+        <li>Enter your <strong>name</strong> (required, up to 100 characters) and, if you like, a <strong>note</strong> such as "scanner cleaned" (up to 500 characters). Your name is remembered for next time.</li>
+        <li>Press <em>Mark as OK</em>. The box disappears at once and a short confirmation appears.</li>
+      </ol>
+      <p>What happens next:</p>
+      <ul>
+        <li>The backend <strong>starts counting that part again from now</strong>. Old data no longer counts, so the message does not come back because of the past.</li>
+        <li>While there is too little new data, the unit page shows a grey line: <em>"Scanner marked OK on … by …. Collecting new data since …"</em>. This is expected, not an error.</li>
+        <li>If the part does badly again, it shows a <span class="chip chip-PROBLEM">Problem</span> again; the box says when it was last marked OK.</li>
+        <li>Every "marked OK" is kept in <em>OK history</em> at the bottom of the unit page (time, part, name, note).</li>
+      </ul>
+      <p>Pressing it twice is harmless, but it restarts the counting again.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="reset">
+      <h2>Resetting a machine</h2>
+      <p>
+        After a <strong>service</strong> (cleaning, repair, replaced parts) the old numbers no longer say much about
+        the machine. <em>Reset machine</em> (top right on the unit page) makes it count as <strong>new</strong>.
+      </p>
+      <ol>
+        <li>Press <em>Reset machine</em>. A dialog explains what will happen.</li>
+        <li>Enter your <strong>name</strong> (required) and a <strong>note</strong> such as "serviced" (optional).</li>
+        <li>Press the red <em>Reset machine</em> button. The unit page updates at once.</li>
+      </ol>
+      <p>After a reset:</p>
+      <ul>
+        <li>the <strong>tier</strong> and <strong>every part</strong> start counting from zero, from the start of the next day ("counts as new since …");</li>
+        <li>all part messages disappear and the tier is OK until new data comes in;</li>
+        <li>the old events stay visible in the lists, but no longer count;</li>
+        <li>the unit page shows <em>Last reset</em> with the time, the name and the note, and every reset is kept under <em>History</em>.</li>
+      </ul>
+
+      <h3>Mark as OK or Reset machine?</h3>
+      <table class="help-table">
+        <thead>
+          <tr><th></th><th>Mark … as OK</th><th>Reset machine</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>When</strong></td><td>One part was handled (e.g. the scanner was cleaned)</td><td>The machine was serviced</td></tr>
+          <tr><td><strong>What restarts</strong></td><td>Only that part</td><td>The tier and all parts</td></tr>
+          <tr><td><strong>Tier</strong></td><td>Goes back to the value from the fault rate</td><td>Starts again from OK</td></tr>
+          <tr><td><strong>Other parts</strong></td><td>Stay as they are</td><td>All start from zero</td></tr>
+          <tr><td><strong>Kept in</strong></td><td>History → Parts marked OK</td><td>History → Machine resets, and "Last reset"</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="tiers">
+      <h2>Tiers</h2>
+      <p>The tier is the overall picture of the unit and is shown <strong>after</strong> the problems.</p>
+      <table class="help-table">
+        <thead>
+          <tr><th>Tier</th><th>Meaning</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><app-tier-badge tier="CRITICAL" /></td><td>Fails at least 4 times as often as a typical unit of its model.</td></tr>
+          <tr><td><app-tier-badge tier="WATCH" /></td><td>Fails at least 2 times as often, <strong>or</strong> has a part problem.</td></tr>
+          <tr><td><app-tier-badge tier="OK" /></td><td>Normal, or too few faults (fewer than 3) to judge.</td></tr>
+          <tr><td><app-tier-badge tier="NO_BASELINE" /></td><td>Cannot be compared yet: there is no typical value for its model.</td></tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>A part problem raises the tier:</strong> while any part has a <span class="chip chip-PROBLEM">Problem</span>, the unit is at least <app-tier-badge tier="WATCH" />,
+        even with few faults. That is why a WATCH unit can have a ratio below 2×. After the part is
+        marked OK, the tier goes back to the value from its fault rate.
+      </p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="numbers">
+      <h2>Numbers and terms</h2>
+      <dl class="help-terms">
+        <dt>Similar units / Model median</dt>
+        <dd>The value of a typical unit of the same model (the middle value). "—" means it is not known yet.</dd>
+        <dt>Ratio</dt>
+        <dd>How many times worse than a typical unit of the same model. <em>3.0×</em> = three times as many faults.</dd>
+        <dt>Faults / day</dt>
+        <dd>Faults divided by the days the unit was observed.</dd>
+        <dt>Days / Days observed</dt>
+        <dd>How many days of the window the unit was watched (shorter for new units).</dd>
+        <dt>Notes read / Faults counted</dt>
+        <dd>How much data a part decision is based on, since <em>Counting since</em>.</dd>
+        <dt>Counting since</dt>
+        <dd>Start of the data used for a part: the start of the window, or the day after it was last marked OK.</dd>
+        <dt>Component, Source, Type (events)</dt>
+        <dd>Where on the machine an event happened, what the event was (e.g. JAMMED), and its category.</dd>
+        <dt>Times</dt>
+        <dd>All times are shown in your local time.</dd>
+      </dl>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="pages">
+      <h2>Pages</h2>
+      <dl class="help-terms">
+        <dt><a routerLink="/units">Unit faults</a></dt>
+        <dd>
+          Opens with scanner problems; the <em>Show problems with</em> menu picks another part,
+          <em>All problems</em> or <em>All units</em>. The number next to each part is how many units have that problem.
+          <ul>
+            <li>
+              <strong>One part chosen</strong> (Scanner, Recycler, Payout…): the units with a problem on that part, the one
+              with the highest ratio for that part first. The table looks the same as for the full list (problems, tier,
+              faults…); those details fill in a moment after the list appears ("Loading…").
+              <em>Show up to</em> sets how many units (1–1000, default 100).
+            </li>
+            <li>
+              <strong>All problems / All units</strong>: the full unit list. Problems first, then by tier. Tabs:
+              <em>Problematic</em> (WATCH and CRITICAL), <em>Worst</em> (the N worst), <em>All units</em>.
+              Click a column header to sort (click again to reverse, a third time to go back to the default order).
+            </li>
+          </ul>
+          Clicking a tier count (CRITICAL, WATCH…) switches to <em>All units</em> filtered by that tier.
+        </dd>
+        <dt>Unit page</dt>
+        <dd>
+          Part messages and Mark as OK, then tier and statistics, then three charts:
+          <em>Machine vs. model</em> (faults per day of this machine next to a typical machine of its model),
+          <em>Part per day</em> (pick a part; the red line is where a problem starts, grey days are before
+          "marked OK" and no longer count; for a share, days without work are left empty) and
+          <em>Faults by kind</em> (coloured by part; click a bar to see those fault events).
+          Below them: faults by component and kind (click a row to see those fault events), the newest events with search and filters, and the OK history.
+          Filters work on the loaded events only – raise "Newest events to load" (up to 1000) to look further back.
+        </dd>
+        <dt><a routerLink="/top-by-fault">By fault kind</a></dt>
+        <dd>The units with the most faults of one kind in the last {{ meta.windowDays() }} days.</dd>
+        <dt><a routerLink="/models">Models</a></dt>
+        <dd>Per model: number of units, faults, and typical (median) and average faults per day. Click a model to see its units.</dd>
+        <dt>Developer mode (top right)</dt>
+        <dd>Shows the backend address behind each list. Useful when reporting a problem; not needed for daily work.</dd>
+      </dl>
+      <p>Every list keeps its filters in the address bar, so you can bookmark a view or send the link to a colleague.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="events">
+      <h2>Events</h2>
+      <p>
+        Every machine reports what it does as <strong>events</strong>. The event lists on the unit page show, for each event:
+        the <em>time</em>, the <em>event</em> itself (column <em>Source</em>, e.g. <span class="fault">JAMMED</span>),
+        its <em>type</em> and the <em>component</em> it belongs to. Events come straight from the machines and appear
+        on the unit page at once; the numbers (problems, tier, faults) are recalculated about every 5 minutes.
+      </p>
+      <table class="help-table">
+        <thead><tr><th>Category</th><th>Meaning</th></tr></thead>
+        <tbody>
+          @for (c of categories; track c.id) {
+            <tr><td><strong>{{ c.label }}</strong></td><td>{{ c.meaning }}</td></tr>
+          }
+        </tbody>
+      </table>
+      <p>
+        <strong>Counted for</strong> shows which part uses an event: as <em>work</em> (what the part did, e.g. notes
+        read) or as a <em>problem</em> (what went wrong). A part's share is problems ÷ work.
+      </p>
+      <label class="event-search">
+        Find an event
+        <input type="search" placeholder="e.g. JAM or payout" [value]="eventQuery()" (input)="eventQuery.set($any($event.target).value)" />
+      </label>
+      @for (g of eventGroups(); track g.id) {
+        <h3>{{ g.label }} <span class="muted small">({{ g.events.length }})</span></h3>
+        <div class="table-wrap">
+          <table class="help-table events-table">
+            <thead><tr><th class="num">Code</th><th>Event</th><th>What it means</th><th>Counted for</th></tr></thead>
+            <tbody>
+              @for (e of g.events; track e.code) {
+                <tr>
+                  <td class="num muted">{{ e.code }}</td>
+                  <td>
+                    @if (e.category === 'FAULT') { <span class="fault">{{ e.source }}</span> } @else { <code>{{ e.source }}</code> }
+                  </td>
+                  <td>{{ e.description }}</td>
+                  <td class="small">
+                    @for (u of usedBy(e.source); track u) { <div>{{ u }}</div> } @empty { <span class="muted">—</span> }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @empty {
+        <p class="muted">No event matches "{{ eventQuery() }}".</p>
+      }
+      <p class="muted small">Events marked "coin devices only" or "ticket devices only" never come from a note recycler; they are listed for completeness.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="faults">
+      <h2>Fault kinds</h2>
+      <p>These event sources count as faults (they are highlighted in red in the event lists):</p>
+      <ul class="fault-list">
+        @for (f of meta.faultKinds(); track f) {
+          <li><span class="fault">{{ f }}</span></li>
+        }
+      </ul>
+      <p class="muted small">All other events (warnings, status changes, operations, commands) are shown but do not count as faults.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="errors">
+      <h2>Error messages</h2>
+      <p>Errors appear in a red box where the data would be. The rest of the page keeps working.</p>
+      <div class="table-wrap">
+        <table class="help-table errors">
+          <thead>
+            <tr><th>Message</th><th>What it means</th><th>What to do</th></tr>
+          </thead>
+          <tbody>
+            @for (e of errors; track e.message) {
+              <tr>
+                <td><span class="status error inline">{{ e.message }}</span></td>
+                <td>{{ e.meaning }}</td>
+                <td>{{ e.action }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="empty">
+      <h2>Empty lists and missing parts</h2>
+      <p>A grey note means "nothing to show", not an error:</p>
+      <dl class="help-terms">
+        <dt>"This unit is not listed."</dt>
+        <dd>The backend has no statistics for this unit (unknown or too new).</dd>
+        <dt>"No faults in the last {{ meta.windowDays() }} days." / "No events for this unit."</dt>
+        <dd>The unit had no such events.</dd>
+        <dt>"No units match the current filters." / "No events match the current filters."</dt>
+        <dd>The filters hide everything. Press <em>Clear filters</em>.</dd>
+        <dt>"Never marked OK."</dt>
+        <dd>Nobody has marked a part of this unit as OK yet.</dd>
+        <dt>"Never reset."</dt>
+        <dd>The machine was never reset (or the backend does not offer resets yet).</dd>
+        <dt>No numbers in the part menu, no tier counts and no "Updated" time</dt>
+        <dd>The backend does not offer the summary yet. The lists still work.</dd>
+      </dl>
+    </section>
+
+    <!-- ------------------------------------------------------------ -->
+    <section id="troubleshooting">
+      <h2>Troubleshooting</h2>
+      <dl class="help-terms">
+        <dt>Every page says the backend is not reachable</dt>
+        <dd>Start the backend first (port 8080), then the frontend with <code>start-frontend.bat</code> (or <code>npm start</code>), and open http://localhost:4200.</dd>
+        <dt>The numbers look old</dt>
+        <dd>They are recalculated about every 5 minutes. Press <em>Refresh</em> after that; check "Updated" at the top.</dd>
+        <dt>I marked a part as OK but nothing seems to happen later</dt>
+        <dd>Right after marking, the system collects new data first. A new message appears only if the part does badly again.</dd>
+        <dt>Right after the backend was installed or started for the first time, the part menu is empty and the lists show an error</dt>
+        <dd>
+          The backend has not finished its first calculation yet. It first copies the units, models and event names into
+          its reporting database, then calculates the numbers. Wait for the first run to finish (a few minutes), then press
+          <em>Refresh</em>. If it stays, tell the person who runs the backend.
+        </dd>
+        <dt>The newest events of a unit are newer than its numbers</dt>
+        <dd>
+          Expected. The event lists on the unit page are read straight from the machines' database, while the numbers
+          (parts, tier, faults) come from the reporting database, which is updated about every 5 minutes.
+        </dd>
+        <dt>A unit I expect is missing from the list</dt>
+        <dd>Check the <em>Show problems with</em> menu first: the page opens with scanner problems only. Choose <em>All units (no part filter)</em> to see every unit. Then check the tab (Problematic only lists WATCH and CRITICAL) and the filters, or press <em>Clear filters</em>.</dd>
+        <dt>Reporting a problem</dt>
+        <dd>Turn on Developer mode, take a screenshot that shows the address and the message, and note the time.</dd>
+      </dl>
+    </section>
+  </article>
+</div>

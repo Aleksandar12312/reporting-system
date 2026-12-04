@@ -29,9 +29,9 @@
         <thead>
           <tr>
             <th class="num">#</th>
-            <th>ID</th>
             <th>Serial number</th>
             <th>Model</th>
+            <th>Location</th>
             <th>Fault</th>
             <th class="num">Faults</th>
             <th class="num">Faults / day</th>
@@ -42,9 +42,9 @@
           @for (r of rows; track r.unitId; let i = $index) {
             <tr (click)="openUnit(r.unitId)" tabindex="0" (keydown.enter)="openUnit(r.unitId)">
               <td class="num muted">{{ i + 1 }}</td>
-              <td>{{ r.unitId }}</td>
               <td><strong>{{ r.serialNumber || '—' }}</strong></td>
               <td>{{ r.modelName || '—' }}</td>
+              <td [title]="locationText(r) ?? ''">{{ locationShort(r) ?? '—' }}</td>
               <td><span class="fault">{{ r.fault }}</span></td>
               <td class="num">{{ r.faults }}</td>
               <td class="num">{{ r.ratePerDay | number: '1.2-2' }}</td>

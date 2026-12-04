@@ -2,13 +2,22 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  DailyFaultRow,
+  AckRequest,
+  ComponentDaily,
+  ComponentDefinition,
+  ComponentUnit,
+  UnitRef,
+  IssueStatus,
   FaultBreakdown,
   FaultRanking,
+  IssueAck,
+  IssueComponent,
   ModelStats,
+  ResetRequest,
   Summary,
   Tier,
   UnitEvent,
+  UnitReset,
   UnitScore,
 } from './models';
 
@@ -19,10 +28,12 @@ import {
 export const API_ROOT = '/api';
 export const API_BASE = `${API_ROOT}/units`;
 
-/** A prepared GET request: the URL that will be called plus the observable that calls it. */
+/** A prepared request: the URL that will be called plus the observable that calls it. */
 export interface ApiRequest<T> {
   url: string;
   result$: Observable<T>;
+  /** HTTP method, shown in developer mode; GET when left out. */
+  method?: 'GET' | 'POST';
 }
 
 type Params = Record<string, string | number | null | undefined>;
@@ -58,6 +69,13 @@ export class UnitsApiService {
     return this.get<FaultBreakdown[]>(`${API_BASE}/${encodeURIComponent(unitId)}/faults`);
   }
 
+  /** GET /api/units/{unitId}/components/{component}/daily – one part per day, with median and PROBLEM line */
+  componentDaily(unitId: number | string, component: string): ApiRequest<ComponentDaily> {
+    return this.get<ComponentDaily>(
+      `${API_BASE}/${encodeURIComponent(unitId)}/components/${encodeURIComponent(component)}/daily`,
+    );
+  }
+
   /** GET /api/units/{unitId}/fault-events?limit= – newest fault events */
   unitFaultEvents(unitId: number | string, limit?: number | null): ApiRequest<UnitEvent[]> {
     return this.get<UnitEvent[]>(`${API_BASE}/${encodeURIComponent(unitId)}/fault-events`, { limit });
@@ -80,6 +98,29 @@ export class UnitsApiService {
     return this.get<string[]>(`${API_ROOT}/fault-kinds`);
   }
 
+  /** GET /api/components – the components the backend checks (scanner, recycler, …) */
+  components(): ApiRequest<ComponentDefinition[]> {
+    return this.get<ComponentDefinition[]>(`${API_ROOT}/components`);
+  }
+
+  /**
+   * GET /api/components/{id}/units?status=&limit= – units for one part, highest ratio first.
+   * Without status only problems (PROBLEM). Unknown id or limit outside 1–1000 → 400.
+   */
+  componentUnits(component: string, status?: IssueStatus | null, limit?: number | null): ApiRequest<ComponentUnit[]> {
+    return this.get<ComponentUnit[]>(`${API_ROOT}/components/${encodeURIComponent(component)}/units`, { status, limit });
+  }
+
+  /** GET /api/units/search?serial=&limit= – units whose serial number starts with the text, alphabetical */
+  searchUnits(serial: string, limit = 10): ApiRequest<UnitRef[]> {
+    return this.get<UnitRef[]>(`${API_BASE}/search`, { serial, limit });
+  }
+
+  /** GET /api/units/by-serial?serial= – the unit with exactly this serial number (404 if there is none) */
+  unitBySerial(serial: string): ApiRequest<UnitScore> {
+    return this.get<UnitScore>(`${API_BASE}/by-serial`, { serial });
+  }
+
   /** GET /api/summary – window length, tier counts, last computation time */
   summary(): ApiRequest<Summary> {
     return this.get<Summary>(`${API_ROOT}/summary`);
@@ -90,9 +131,44 @@ export class UnitsApiService {
     return this.get<ModelStats[]>(`${API_ROOT}/models`);
   }
 
-  /** GET /api/units/{unitId}/faults/daily?days= – faults per day (for a future trend chart) */
-  unitFaultsDaily(unitId: number | string, days?: number | null): ApiRequest<DailyFaultRow[]> {
-    return this.get<DailyFaultRow[]>(`${API_BASE}/${encodeURIComponent(unitId)}/faults/daily`, { days });
+  // ---------- Scanner / recycler problems ----------
+
+  /** POST /api/units/{unitId}/issues/{component}/ack – mark one component as OK */
+  markOk(unitId: number | string, component: IssueComponent, body: AckRequest): ApiRequest<UnitScore> {
+    return this.post<UnitScore>(
+      `${API_BASE}/${encodeURIComponent(unitId)}/issues/${encodeURIComponent(component)}/ack`,
+      body,
+    );
+  }
+
+  /** POST /api/units/{unitId}/issues/ack – mark every component with a PROBLEM as OK */
+  markAllOk(unitId: number | string, body: AckRequest): ApiRequest<UnitScore> {
+    return this.post<UnitScore>(`${API_BASE}/${encodeURIComponent(unitId)}/issues/ack`, body);
+  }
+
+  /** GET /api/units/{unitId}/issues/history?limit= – "marked OK" history, newest first */
+  ackHistory(unitId: number | string, limit?: number | null): ApiRequest<IssueAck[]> {
+    return this.get<IssueAck[]>(`${API_BASE}/${encodeURIComponent(unitId)}/issues/history`, { limit });
+  }
+
+  // ---------- Machine reset ----------
+
+  /** POST /api/units/{unitId}/reset – start counting from zero for the tier and every part */
+  resetUnit(unitId: number | string, body: ResetRequest): ApiRequest<UnitScore> {
+    return this.post<UnitScore>(`${API_BASE}/${encodeURIComponent(unitId)}/reset`, body);
+  }
+
+  /** GET /api/units/{unitId}/resets?limit= – resets of one unit, newest first */
+  unitResets(unitId: number | string, limit?: number | null): ApiRequest<UnitReset[]> {
+    return this.get<UnitReset[]>(`${API_BASE}/${encodeURIComponent(unitId)}/resets`, { limit });
+  }
+
+  private post<T>(path: string, body: unknown): ApiRequest<T> {
+    return {
+      url: path,
+      method: 'POST',
+      result$: this.http.post<T>(path, body, { headers: { 'Content-Type': 'application/json' } }),
+    };
   }
 
   private get<T>(path: string, params: Params = {}): ApiRequest<T> {
