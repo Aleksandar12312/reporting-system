@@ -1,8 +1,23 @@
-spring:
+# Two databases (com.example.monitor.config.DataSourceConfig):
+#   source: the original database of the machines (event, unit, ...). The mock writes only here.
+#   dwh:    the data warehouse (primary). The statistics job fills it; the REST API reads it and writes OK/reset.
+# The statistics job reads source and writes only dwh (also its BATCH_ tables and fact_event, the copy of the
+# events). The REST API reads and writes only dwh; it never reads source.
+# createDatabaseIfNotExist=true: the empty dwh schema is created on the first connection.
+app:
   datasource:
-    url: jdbc:mysql://localhost:3306/mock_lincstation?rewriteBatchedStatements=true&nullDatabaseMeansCurrent=true
-    username: root
-    password: root
+    source:
+      url: jdbc:mysql://localhost:3306/mock_lincstation?rewriteBatchedStatements=true&nullDatabaseMeansCurrent=true
+      username: root
+      password: root
+      hikari:
+        pool-name: source-pool
+    dwh:
+      url: jdbc:mysql://localhost:3306/mock_lincstation_dwh?createDatabaseIfNotExist=true&rewriteBatchedStatements=true&nullDatabaseMeansCurrent=true
+      username: root
+      password: root
+      hikari:
+        pool-name: dwh-pool
 
 # All generator rules in one place
 mock:
@@ -26,39 +41,68 @@ mock:
 
   # How many units get a special behaviour. The rest are NORMAL.
   # Multipliers on the model rate: bad x8, bad-one-component x6, borderline x2.5, new-few-faults x2, silent = no events.
+  # dirty-scanner: normal faults, but the scanner rejects 30% of the notes instead of 8%.
   planted:
     bad: 15
     bad-one-component: 10
     borderline: 15
     new-few-faults: 5
     silent: 5
+    dirty-scanner: 8
 
-# Thresholds of the REST API (tier and scope). The window, baseline and fault sources are in the stats: block below.
+# Thresholds of the REST API (tier and component messages). The window, baseline and fault sources are in the stats: block below.
 ranking:
   min-faults: 3            # fewer faults than this = always OK
   watch-ratio: 2.0         # rate >= 2 x model median = WATCH
   critical-ratio: 4.0      # rate >= 4 x model median = CRITICAL
-  part-min-faults: 8       # PART/GENERAL is decided only from this many faults
-  part-share: 0.5          # one component with >= 50% of the faults = PART
+  # The parts of a machine that get their own message ("something is wrong with ..."), in this order in the API.
+  # A unit is compared with the median of its model; something is wrong at >= ratio x the median.
+  # A new part = a new block here (+ event_source.part for its events) and a restart; no new table.
+  #   metric SHARE:   problems / work, e.g. rejected notes / notes read (needs work and problems)
+  #   metric PER_DAY: problems per day; without a problems list = every FAULT event with event_source.part = id
+  # Every event name must be in event_source (checked on start, see the log).
+  components:
+    - id: SCANNER
+      metric: SHARE
+      work: [READ_NOTE]          # notes read
+      problems: [NOTE_REJECTED]  # notes rejected
+      min-work: 30               # at least 30 notes read (in the window, or since "marked OK")
+      min-problems: 5            # and at least 5 rejected
+      ratio: 2.0                 # reject share >= 2 x model median
+    - id: RECYCLER
+      metric: PER_DAY            # problems: the FAULT events with event_source.part = RECYCLER (payout errors, jams)
+      min-days: 3                # at least 3 days of data (in the window, or since "marked OK")
+      min-problems: 5            # and at least 5 recycler faults
+      ratio: 2.0                 # faults per day >= 2 x model median
+    - id: PAYOUT
+      metric: SHARE
+      work: [DISPENSED]          # payouts finished
+      problems: [ERROR_DURING_PAYOUT, INCOMPLETE_PAYOUT, TIME_OUT]   # payouts that failed
+      min-work: 30               # at least 30 payouts
+      min-problems: 5            # and at least 5 failed
+      ratio: 2.0                 # failed payouts per payout >= 2 x model median
+    - id: JAM
+      metric: SHARE
+      work: [NOTE_STACKED, DISPENSED]                    # notes moved: into the cashbox or paid out
+      problems: [JAMMED, SAFE_NOTE_JAM, UNSAFE_NOTE_JAM] # note jams
+      min-work: 50               # at least 50 notes moved
+      min-problems: 5            # and at least 5 jams
+      ratio: 2.0                 # jams per note moved >= 2 x model median
+    - id: FLOAT
+      metric: SHARE
+      work: [FLOATED, INCOMPLETE_FLOAT]   # every float attempt (topping the payout up to its target level),
+                                          # finished or stopped, so the share never goes above 100%
+      problems: [INCOMPLETE_FLOAT]   # floats that stopped before the target
+      min-work: 2                # floats are rare (a few per window), so the thresholds are low
+      min-problems: 3            # and at least 3 incomplete
+      ratio: 2.0                 # incomplete floats per float attempt >= 2 x model median
 
-# Statistics tables (unit_fault_daily, unit_stats, model_stats), kept up to date by the Spring Batch job
+# Statistics tables (unit_event_daily, unit_stats, model_stats), kept up to date by the Spring Batch job
 stats:
   enabled: true
   refresh-cron: "30 */5 * * * *"   # UTC; 30 seconds after every 5-minute mock tick
-  slice-size: 500000               # event ids per transaction while counting faults
+  slice-size: 500000               # event ids per transaction while counting events into unit_event_daily
   chunk-size: 500                  # units per transaction while writing unit_stats
   window-days: 90                  # look back at most this many days (shorter for new units)
   baseline-min-days: 14            # a unit needs this much history to count in its model's median
-  fault-sources:                   # every FAULT event of the recycler event list (event_source.category = 'FAULT')
-    - ERROR_DURING_PAYOUT
-    - COIN_MECH_ERROR
-    - COIN_MECH_JAMMED
-    - PAYOUT_OUT_OF_SERVICE
-    - JAMMED
-    - TIME_OUT
-    - INCOMPLETE_PAYOUT
-    - INCOMPLETE_FLOAT
-    - UNSAFE_NOTE_JAM
-    - SAFE_NOTE_JAM
-    - SOFTWARE_ERROR
-    - FAIL
+  # What counts as a fault is not set here: every event with event_source.category = 'FAULT'.

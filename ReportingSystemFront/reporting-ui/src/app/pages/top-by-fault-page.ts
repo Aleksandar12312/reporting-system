@@ -8,6 +8,7 @@ import { DevModeService } from '../core/dev-mode.service';
 import { FaultRanking } from '../core/models';
 import { UnitsApiService } from '../core/units-api.service';
 import { CallStatus } from '../shared/call-status';
+import { locationShort, locationText } from '../shared/location';
 
 const DEFAULT_FAULT = 'JAMMED';
 const DEFAULT_LIMIT = 10;
@@ -19,6 +20,8 @@ const DEFAULT_LIMIT = 10;
   templateUrl: './top-by-fault-page.html',
 })
 export class TopByFaultPage {
+  protected readonly locationShort = locationShort;
+  protected readonly locationText = locationText;
   private readonly api = inject(UnitsApiService);
   private readonly router = inject(Router);
   protected readonly meta = inject(AppMetaService);

@@ -1,0 +1,76 @@
+<ng-template #lineLegend let-lines>
+  @if (lines.length) {
+    <ul class="line-legend">
+      @for (l of lines; track l.name) {
+        <li><span class="dash" [style.border-color]="l.color"></span>{{ l.name }} <b [style.color]="l.color">{{ l.text }}</b></li>
+      }
+    </ul>
+  }
+</ng-template>
+
+<div class="charts-grid">
+  <!-- 1. Machine vs. model: the quickest one to read, so it comes first -->
+  <section class="card chart-card chart-compare">
+    <h2>Machine vs. model <span class="muted small">faults per day</span></h2>
+    @if (compareOptions(); as opts) {
+      <div echarts class="chart chart-small" [options]="opts"></div>
+      <p class="chart-caption">{{ ratioText() }}</p>
+    } @else {
+      <div class="status">Loading…</div>
+    }
+  </section>
+
+  <!-- 2. One part per day -->
+  <section class="card chart-card chart-part">
+    <div class="chart-head">
+      <h2>
+        Part per day
+        @if (partDaily.data(); as d) {
+          <span class="status-badge" [class.problem]="d.status !== 'OK'">{{ d.status === 'OK' ? 'OK' : 'Problem' }}</span>
+        }
+      </h2>
+      <label class="chart-part-select">
+        Part
+        <select name="chartPart" [ngModel]="part()" (ngModelChange)="choosePart($event)">
+          @for (c of partOptions(); track c) {
+            <option [value]="c">{{ partLabel(c) }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    <app-call-status [call]="partDaily" />
+    @if (partDaily.data(); as d) {
+      @if (partOptionsChart(); as opts) {
+        <ng-container *ngTemplateOutlet="lineLegend; context: { $implicit: partLines() }" />
+        <div echarts class="chart" [options]="opts"></div>
+        <p class="chart-caption muted">
+          This machine now: <b>{{ formatMetric(d.value, d.metric) }}{{ partIsShare() ? '' : '/day' }}</b>
+          @if (partIsShare()) { · gaps are days without work }
+          @if (notCountedUntil()) {
+            <br />Marked OK: only days from {{ d.countingSince | utcDate | date: 'dd.MM.yyyy' }} count for the status (grey area is not counted).
+          }
+        </p>
+      } @else {
+        <div class="status muted">No whole day of data yet.</div>
+      }
+    }
+  </section>
+
+  <!-- 3. Faults by kind -->
+  <section class="card chart-card chart-kinds">
+    <h2>Faults by kind <span class="muted small">click a bar to see the events</span></h2>
+    @if (kindOptions(); as opts) {
+      <div
+        echarts
+        class="chart"
+        [style.height.px]="60 + kindRows().length * 26"
+        [options]="opts"
+        (chartClick)="onKindClick($event)"
+      ></div>
+    } @else if (faults() === null) {
+      <div class="status">Loading…</div>
+    } @else {
+      <div class="status muted">No faults.</div>
+    }
+  </section>
+</div>

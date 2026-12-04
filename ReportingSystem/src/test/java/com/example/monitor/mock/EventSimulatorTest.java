@@ -18,7 +18,6 @@ import com.example.monitor.mock.EventSimulator.Rates;
 import com.example.monitor.mock.EventSimulator.SimUnit;
 import com.example.monitor.recycler.EventCategory;
 import com.example.monitor.recycler.RecyclerEvent;
-import com.example.monitor.stats.StatsProperties;
 
 class EventSimulatorTest {
 
@@ -143,8 +142,15 @@ class EventSimulatorTest {
     }
 
     @Test
-    void statsDefaultsCountExactlyTheFaultEvents() {
-        assertThat(StatsProperties.defaults().faultSources()).isEqualTo(RecyclerEvent.faultSources());
+    void everyFloatEndsEitherFinishedOrIncompleteAndIncompleteNeverComesAlone() {
+        SimUnit unit = new SimUnit(1, START.minusDays(500), 0.3, Profile.BAD);   // 0.3 x 8: 90% of floats stop
+        List<MockEvent> events = simulate(unit, 365, 1);
+        long started = events.stream().filter(e -> e.source().equals("FLOATING")).count();
+        long finished = events.stream().filter(e -> e.source().equals("FLOATED")).count();
+        long incomplete = events.stream().filter(e -> e.source().equals("INCOMPLETE_FLOAT")).count();
+        assertThat(started).isGreaterThan(0L);
+        assertThat(finished + incomplete).isEqualTo(started);
+        assertThat(incomplete).isGreaterThan(finished);
     }
 
     private static boolean isFault(MockEvent e) {

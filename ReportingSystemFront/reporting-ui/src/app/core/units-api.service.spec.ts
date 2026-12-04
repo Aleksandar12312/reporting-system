@@ -71,10 +71,22 @@ describe('UnitsApiService', () => {
     const req = api.problematic('' as never);
     expect(req.url).toBe('/api/units/problematic');
     req.result$.subscribe();
-    http.expectOne('/api/units/problematic').flush([]);
+    const call = http.expectOne('/api/units/42/issues/SCANNER/ack');
+    expect(call.request.method).toBe('POST');
+    expect(call.request.body).toEqual({ by: 'Marko', note: 'scanner cleaned' });
+    expect(call.request.headers.get('Content-Type')).toBe('application/json');
+    call.flush({});
   });
 
-  it('encodes the unit id', () => {
-    expect(api.unitEvents('a/b', 1).url).toBe('/api/units/a%2Fb/events?limit=1');
+  it('posts a machine reset with a JSON body', () => {
+    const req = api.resetUnit(42, { by: 'Marko', note: 'servisirana' });
+    expect(req.url).toBe('/api/units/42/reset');
+    expect(req.method).toBe('POST');
+    req.result$.subscribe();
+    const call = http.expectOne('/api/units/42/reset');
+    expect(call.request.method).toBe('POST');
+    expect(call.request.body).toEqual({ by: 'Marko', note: 'servisirana' });
+    call.flush({});
   });
+
 });

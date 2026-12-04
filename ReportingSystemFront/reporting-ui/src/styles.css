@@ -100,8 +100,27 @@ a {
   gap: 6px;
 }
 
+.unit-lookup {
+  position: relative;
+  align-items: center;
+}
+
 .unit-lookup input {
-  width: 110px;
+  width: 170px;
+}
+
+.lookup-error {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--critical-bg);
+  color: var(--critical);
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 10;
 }
 
 /* ---------- Layout ---------- */

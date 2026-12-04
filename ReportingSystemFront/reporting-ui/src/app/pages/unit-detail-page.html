@@ -7,12 +7,19 @@
 <section class="card unit-header">
   <div class="unit-title">
     <h1>
-      Unit #{{ id() }}
+      <span class="unit-word">Unit</span>
       @if (summary(); as s) {
-        <span class="serial">{{ s.serialNumber }}</span>
+        {{ s.serialNumber || '—' }}
       }
     </h1>
   </div>
+  @if (lastReset(); as r) {
+    <p class="last-reset">
+      <span class="last-reset-label">Last reset</span>
+      {{ r.resetAt | utcDate | date: 'dd.MM.yyyy HH:mm' }} – {{ r.resetBy }}@if (r.note) { – {{ r.note }}}
+      <span class="muted">&nbsp;· counts as new since {{ r.countingFrom | utcDate | date: 'dd.MM.yyyy' }}</span>
+    </p>
+  }
   @if (dev.enabled()) {
     <div class="request-url">
       <span class="method">GET</span> {{ unit.url() }}
@@ -65,6 +72,16 @@
       <div><dt>Tier</dt><dd><app-tier-badge [tier]="s.tier" /></dd></div>
       <div><dt>Model</dt><dd>{{ s.modelName || '—' }}</dd></div>
       <div>
+        <dt>Location</dt>
+        <dd>
+          @if (locationText(s); as loc) {
+            {{ loc }}
+          } @else {
+            <span class="muted" [title]="s.location === undefined ? 'The backend did not send a location (is it the latest version and restarted?)' : 'No location recorded for this unit'">—</span>
+          }
+        </dd>
+      </div>
+      <div>
         <dt>Ratio to model</dt>
         <dd>@if (s.ratioToModel !== null) { {{ s.ratioToModel | number: '1.1-1' }}× } @else { — }</dd>
       </div>
@@ -75,24 +92,6 @@
         <dd>@if (s.modelMedianRate !== null) { {{ s.modelMedianRate | number: '1.2-2' }} } @else { — }</dd>
       </div>
       <div><dt>Days observed</dt><dd>{{ s.exposureDays | number: '1.0-1' }}</dd></div>
-      <div>
-        <dt>Scope</dt>
-        <dd>
-          @switch (s.scope) {
-            @case ('PART') { PART – one component causes most faults }
-            @case ('GENERAL') { GENERAL – faults are spread over the machine }
-            @default { — }
-          }
-        </dd>
-      </div>
-      <div>
-        <dt>Top component</dt>
-        <dd>
-          @if (s.topPart) {
-            {{ s.topPart }} ({{ s.topPartFaults }}@if (s.topPartShare !== null) {, {{ s.topPartShare | percent: '1.0-0' }}})
-          } @else { — }
-        </dd>
-      </div>
     </dl>
   } @else if (headerLoading()) {
     <div class="status">Loading…</div>
@@ -102,6 +101,14 @@
     <div class="status muted">This unit is not listed.</div>
   }
 </section>
+
+<!-- Charts: machine vs. model, part per day, faults by kind -->
+<app-unit-charts
+  [unitId]="id()"
+  [unit]="summary()"
+  [faults]="faults.data() ?? (faults.loading() ? null : [])"
+  (faultClick)="showFaultEventsFor($event)"
+/>
 
 <!-- Fault breakdown -->
 <section class="card">
@@ -115,7 +122,7 @@
       <div class="toolbar">
         <label>
           Search component or fault
-          <input type="search" placeholder="e.g. RC or JAMMED" [(ngModel)]="breakdownSearch" />
+          <input type="search" placeholder="e.g. Scanner or JAMMED" [(ngModel)]="breakdownSearch" />
         </label>
         <span class="muted small">Click a row to see its fault events below.</span>
       </div>
@@ -134,7 +141,7 @@
             <tbody>
               @for (f of filteredBreakdown(); track f.part + f.fault) {
                 <tr (click)="showFaultEventsFor(f)" tabindex="0" (keydown.enter)="showFaultEventsFor(f)">
-                  <td><strong>{{ f.part }}</strong></td>
+                  <td><strong>{{ partLabel(f.part) }}</strong></td>
                   <td><span class="fault">{{ f.fault }}</span></td>
                   <td class="num">{{ f.faults }}</td>
                   <td class="num">{{ f.pctOfUnitFaults | number: '1.1-1' }}%</td>
@@ -197,7 +204,7 @@
         <select [(ngModel)]="partFilter">
           <option value="">All components</option>
           @for (p of partOptions(); track p) {
-            <option [value]="p">{{ p === NONE ? '(none)' : p }}</option>
+            <option [value]="p">{{ p === NONE ? '(none)' : partLabel(p) }}</option>
           }
         </select>
       </label>
@@ -293,7 +300,7 @@
             <td class="muted">{{ e.id }}</td>
             <td class="nowrap">{{ e.eventTime | utcDate | date: 'dd.MM.yyyy HH:mm:ss' }}</td>
             <td>{{ e.type ?? '—' }}</td>
-            <td>{{ e.part ?? '—' }}</td>
+            <td>{{ partLabel(e.part) }}</td>
             <td>
               @if (isFault(e.source)) {
                 <span class="fault">{{ e.source }}</span>

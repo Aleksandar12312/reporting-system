@@ -17,10 +17,12 @@ import com.example.monitor.recycler.RecyclerEvent;
  *   <li>faults: rate = model faults per day x profile multiplier; a jam is followed by JAM_RECOVERY</li>
  *   <li>customer transactions: a deposit (READ_NOTE, NOTE_STACKING, CREDIT_NOTE, then stored for recycling
  *       or sent to the cashbox; sometimes rejected) or a payout (DISPENSING, DISPENSED), now and then a
- *       service operation (float, emptying)</li>
+ *       service operation (float, emptying). A float ends with FLOATED or, more often on a unit with many
+ *       faults, with INCOMPLETE_FLOAT</li>
  *   <li>warnings and state changes: cashbox removed/replaced, note held in bezel, reset, disabled ...</li>
  * </ul>
- * Only the fault stream produces FAULT events, so a unit with fault rate 0 never has a fault.
+ * FAULT events come from the fault stream and from floats that stop (INCOMPLETE_FLOAT); a unit with fault
+ * rate 0 never has either.
  */
 public final class EventSimulator {
 
@@ -32,23 +34,36 @@ public final class EventSimulator {
     /** event.placeholder: the component id of the bill recycler. */
     public static final String PLACEHOLDER = "RC";
 
-    /** The behaviour planted into a unit. The multiplier scales the model's normal fault rate. */
+    /** Share of inserted notes a normal scanner accepts; the rest is rejected (NOTE_REJECTED). */
+    public static final double NORMAL_ACCEPT_SHARE = 0.92;
+
+    /**
+     * The behaviour planted into a unit. The multiplier scales the model's normal fault rate;
+     * the accept share is how many inserted notes the scanner accepts (the rest is rejected).
+     */
     public enum Profile {
-        NORMAL(1.0),
-        BORDERLINE(2.5),
-        BAD(8.0),
-        BAD_ONE_COMPONENT(6.0),   // 80% of its faults are the same fault (source)
-        NEW_FEW_FAULTS(2.0),      // created 3 days ago, so it has only a few faults in total
-        SILENT(0.0);              // never reports anything
+        NORMAL(1.0, NORMAL_ACCEPT_SHARE),
+        BORDERLINE(2.5, NORMAL_ACCEPT_SHARE),
+        BAD(8.0, NORMAL_ACCEPT_SHARE),
+        BAD_ONE_COMPONENT(6.0, NORMAL_ACCEPT_SHARE),   // 80% of its faults are the same fault (source)
+        NEW_FEW_FAULTS(2.0, NORMAL_ACCEPT_SHARE),      // created 3 days ago, so it has only a few faults in total
+        DIRTY_SCANNER(1.0, 0.70),                      // normal faults, but rejects 30% of the notes instead of 8%
+        SILENT(0.0, NORMAL_ACCEPT_SHARE);              // never reports anything
 
         private final double faultMultiplier;
+        private final double acceptShare;
 
-        Profile(double faultMultiplier) {
+        Profile(double faultMultiplier, double acceptShare) {
             this.faultMultiplier = faultMultiplier;
+            this.acceptShare = acceptShare;
         }
 
         public double faultMultiplier() {
             return faultMultiplier;
+        }
+
+        public double acceptShare() {
+            return acceptShare;
         }
     }
 
@@ -75,8 +90,15 @@ public final class EventSimulator {
             new Weighted(RecyclerEvent.TIME_OUT, 10),
             new Weighted(RecyclerEvent.PAYOUT_OUT_OF_SERVICE, 6),
             new Weighted(RecyclerEvent.FAIL, 5),
-            new Weighted(RecyclerEvent.SOFTWARE_ERROR, 5),
-            new Weighted(RecyclerEvent.INCOMPLETE_FLOAT, 4));
+            new Weighted(RecyclerEvent.SOFTWARE_ERROR, 5));
+
+    /**
+     * Chance that a float stops before its target (INCOMPLETE_FLOAT instead of FLOATED), per fault per day of the
+     * unit: a NORMAL Duo (0.10 faults a day) gets 5%, a BAD Duo (x8) 40%. At most {@link #MAX_INCOMPLETE_FLOAT}.
+     * INCOMPLETE_FLOAT is not in FAULTS: like in a real machine it only ends a float, it never comes alone.
+     */
+    private static final double INCOMPLETE_FLOAT_PER_FAULT_RATE = 0.5;
+    private static final double MAX_INCOMPLETE_FLOAT = 0.9;
 
     /** Warnings and state changes (never faults). */
     private static final List<Weighted> STATUS = List.of(
@@ -164,7 +186,7 @@ public final class EventSimulator {
         double kind = rng.nextDouble();
         if (kind < 0.68) {                                   // a customer pays in a note
             steps.add(RecyclerEvent.READ_NOTE);
-            if (rng.nextDouble() < 0.92) {
+            if (rng.nextDouble() < unit.profile().acceptShare()) {
                 steps.add(RecyclerEvent.NOTE_STACKING);
                 steps.add(RecyclerEvent.CREDIT_NOTE);
                 // the recycler keeps most notes for change; the rest goes to the cashbox
@@ -178,7 +200,12 @@ public final class EventSimulator {
             steps.add(rng.nextDouble() < 0.02 ? RecyclerEvent.HALTED : RecyclerEvent.DISPENSED);
         } else {                                             // a service operation
             switch (rng.nextInt(4)) {
-                case 0 -> steps.addAll(List.of(RecyclerEvent.FLOATING, RecyclerEvent.CASHBOX_PAID, RecyclerEvent.FLOATED));
+                case 0 -> {                                  // float: ends finished or stopped, never both
+                    steps.add(RecyclerEvent.FLOATING);
+                    steps.add(RecyclerEvent.CASHBOX_PAID);
+                    steps.add(rng.nextDouble() < incompleteFloatChance(unit)
+                            ? RecyclerEvent.INCOMPLETE_FLOAT : RecyclerEvent.FLOATED);
+                }
                 case 1 -> steps.addAll(List.of(RecyclerEvent.EMPTYING, RecyclerEvent.EMPTIED));
                 case 2 -> steps.addAll(List.of(RecyclerEvent.SMART_EMPTYING, RecyclerEvent.SMART_EMPTIED));
                 default -> steps.add(RecyclerEvent.NOTE_TRANSFERED_TO_STACKER);
@@ -190,6 +217,12 @@ public final class EventSimulator {
             out.add(event(unit, when, step));
             when = when.plusSeconds(1 + rng.nextInt(3));
         }
+    }
+
+    /** Chance that a float of this unit ends with INCOMPLETE_FLOAT; 0 for a unit without faults. */
+    static double incompleteFloatChance(SimUnit unit) {
+        double faultsPerDay = unit.modelFaultsPerDay() * unit.profile().faultMultiplier();
+        return Math.min(MAX_INCOMPLETE_FLOAT, faultsPerDay * INCOMPLETE_FLOAT_PER_FAULT_RATE);
     }
 
     /** Whole part of the expected number, plus one more with the probability of the fraction. */

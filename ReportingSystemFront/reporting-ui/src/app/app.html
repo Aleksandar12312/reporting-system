@@ -16,8 +16,26 @@
     }
 
     <form class="unit-lookup" (ngSubmit)="openUnit()">
-      <input name="unitId" type="number" min="1" placeholder="Unit ID" aria-label="Unit ID" [(ngModel)]="unitId" />
-      <button type="submit">Open unit</button>
+      <input
+        name="serial"
+        type="search"
+        placeholder="Serial number"
+        aria-label="Serial number"
+        autocomplete="off"
+        list="serial-suggestions"
+        maxlength="31"
+        [ngModel]="serial()"
+        (ngModelChange)="onSerialInput($event)"
+      />
+      <datalist id="serial-suggestions">
+        @for (s of suggestions(); track s.unitId) {
+          <option [value]="s.serialNumber">{{ s.modelName ?? '' }}{{ s.location?.city ? ' · ' + s.location?.city : '' }}</option>
+        }
+      </datalist>
+      <button type="submit" [disabled]="lookupBusy() || !serial().trim()">Open unit</button>
+      @if (lookupError(); as err) {
+        <span class="lookup-error" role="alert">{{ err }}</span>
+      }
     </form>
 
     <label class="dev-toggle" title="Show endpoint names, request URLs and Call buttons">

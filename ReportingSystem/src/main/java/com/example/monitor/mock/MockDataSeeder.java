@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -29,6 +30,7 @@ import com.example.monitor.mock.EventSimulator.MockEvent;
 import com.example.monitor.mock.EventSimulator.Profile;
 import com.example.monitor.mock.EventSimulator.SimUnit;
 import com.example.monitor.mock.MockProperties.ModelRule;
+import com.example.monitor.config.DataSourceConfig;
 
 /**
  * Runs once at startup. If the unit table is empty it creates the reference data
@@ -50,7 +52,9 @@ public class MockDataSeeder implements ApplicationRunner {
     private final MockProperties props;
     private final EventWriter writer;
 
-    public MockDataSeeder(JdbcTemplate jdbc, PlatformTransactionManager txManager,
+    /** Writes to the source database only, in transactions of the source database. */
+    public MockDataSeeder(@Qualifier(DataSourceConfig.SOURCE_JDBC) JdbcTemplate jdbc,
+                          @Qualifier(DataSourceConfig.SOURCE_TX) PlatformTransactionManager txManager,
                           MockProperties props, EventWriter writer) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(txManager);
@@ -134,6 +138,7 @@ public class MockDataSeeder implements ApplicationRunner {
         add(list, Profile.BORDERLINE, p.borderline());
         add(list, Profile.NEW_FEW_FAULTS, p.newFewFaults());
         add(list, Profile.SILENT, p.silent());
+        add(list, Profile.DIRTY_SCANNER, p.dirtyScanner());
         while (list.size() < props.unitCount()) {
             list.add(Profile.NORMAL);
         }

@@ -4,7 +4,6 @@ import { ModelsPage } from './pages/models-page';
 import { PartsPage } from './pages/parts-page';
 import { ScoresPage } from './pages/scores-page';
 import { TopByFaultPage } from './pages/top-by-fault-page';
-import { UnitDetailPage } from './pages/unit-detail-page';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'parts' },

@@ -22,6 +22,7 @@ import {
 } from '../shared/issues';
 import { MarkOkDialog } from '../shared/mark-ok-dialog';
 import { TierBadge } from '../shared/tier-badge';
+import { UnitCharts } from '../shared/unit-charts';
 import { UtcDatePipe } from '../shared/utc-date.pipe';
 
 type EventTab = 'events' | 'fault-events';
@@ -119,7 +120,10 @@ export class UnitDetailPage {
         matches(e.part, part) &&
         matches(e.source, source) &&
         matches(e.type, type) &&
-        (!q || [e.id, e.part, e.source, e.type].some((v) => v !== null && String(v).toLowerCase().includes(q))),
+        (!q ||
+          [e.id, e.part, e.part ? partLabel(e.part) : null, e.source, e.type].some(
+            (v) => v !== null && String(v).toLowerCase().includes(q),
+          )),
     );
   });
 
@@ -128,7 +132,14 @@ export class UnitDetailPage {
   protected readonly filteredBreakdown = computed(() => {
     const q = this.breakdownSearch().trim().toLowerCase();
     const rows = this.faults.data() ?? [];
-    return q ? rows.filter((f) => f.part.toLowerCase().includes(q) || f.fault.toLowerCase().includes(q)) : rows;
+    return q
+      ? rows.filter(
+          (f) =>
+            f.part.toLowerCase().includes(q) ||
+            partLabel(f.part).toLowerCase().includes(q) ||
+            f.fault.toLowerCase().includes(q),
+        )
+      : rows;
   });
 
   /** Header data: the unit endpoint, or the matching /scores row as a fallback. */
@@ -175,6 +186,7 @@ export class UnitDetailPage {
 
   protected loadAll(id = this.id()): void {
     this.loadHeader(id);
+    this.loadResets(id);
     this.loadFaults(id);
     this.loadEvents(id);
     this.loadFaultEvents(id);
@@ -256,9 +268,11 @@ export class UnitDetailPage {
   /** Clicking a breakdown row shows the matching fault events below. */
   showFaultEventsFor(row: FaultBreakdown): void {
     this.clearFilters();
-    // The breakdown reports a missing component as "UNKNOWN"; events carry null instead.
+    // The breakdown reports a fault without a component as "OTHER" (older backends: "UNKNOWN");
+    // events carry null instead.
     const knownParts = distinct(this.allLoaded().map((e) => e.part));
-    this.partFilter.set(row.part === 'UNKNOWN' && !knownParts.includes('UNKNOWN') ? NONE : row.part);
+    const noComponent = (row.part === 'OTHER' || row.part === 'UNKNOWN') && !knownParts.includes(row.part);
+    this.partFilter.set(noComponent ? NONE : row.part);
     this.sourceFilter.set(row.fault);
     this.tab.set('fault-events');
     document.getElementById('events')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
