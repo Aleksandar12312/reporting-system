@@ -3,11 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AckRequest,
-  ComponentDaily,
-  ComponentDefinition,
-  ComponentUnit,
-  UnitRef,
-  IssueStatus,
+  DailyFaultRow,
   FaultBreakdown,
   FaultRanking,
   IssueAck,
@@ -161,6 +157,31 @@ export class UnitsApiService {
   /** GET /api/units/{unitId}/resets?limit= – resets of one unit, newest first */
   unitResets(unitId: number | string, limit?: number | null): ApiRequest<UnitReset[]> {
     return this.get<UnitReset[]>(`${API_BASE}/${encodeURIComponent(unitId)}/resets`, { limit });
+  }
+
+  private post<T>(path: string, body: unknown): ApiRequest<T> {
+    return {
+      url: path,
+      method: 'POST',
+      result$: this.http.post<T>(path, body, { headers: { 'Content-Type': 'application/json' } }),
+    };
+  }
+
+  // ---------- Scanner / recycler problems ----------
+
+  /** POST /api/units/{unitId}/issues/{component}/ack – mark one component as OK */
+  markOk(unitId: number | string, component: IssueComponent, body: AckRequest): ApiRequest<UnitScore> {
+    return this.post<UnitScore>(`${API_BASE}/${encodeURIComponent(unitId)}/issues/${component}/ack`, body);
+  }
+
+  /** POST /api/units/{unitId}/issues/ack – mark every ACTIVE or RECURRING component as OK */
+  markAllOk(unitId: number | string, body: AckRequest): ApiRequest<UnitScore> {
+    return this.post<UnitScore>(`${API_BASE}/${encodeURIComponent(unitId)}/issues/ack`, body);
+  }
+
+  /** GET /api/units/{unitId}/issues/history?limit= – "marked OK" history, newest first */
+  ackHistory(unitId: number | string, limit?: number | null): ApiRequest<IssueAck[]> {
+    return this.get<IssueAck[]>(`${API_BASE}/${encodeURIComponent(unitId)}/issues/history`, { limit });
   }
 
   private post<T>(path: string, body: unknown): ApiRequest<T> {

@@ -1,9 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MSG_MISSING_ENDPOINT, MSG_UNREACHABLE } from '../core/api-call';
 import { AppMetaService } from '../core/app-meta.service';
-import { PRIMARY_COMPONENT, isShareMetric, orderComponents, partDescription, partHint, partLabel } from '../shared/issues';
-import { EVENTS, EVENT_CATEGORIES, EventInfo } from '../shared/event-catalog';
 import { TierBadge } from '../shared/tier-badge';
 
 interface ErrorHelp {
@@ -20,57 +18,15 @@ interface ErrorHelp {
 })
 export class HelpPage {
   protected readonly meta = inject(AppMetaService);
-  protected readonly partLabel = partLabel;
-  protected readonly isShare = isShareMetric;
-  protected readonly partDescription = partDescription;
-  protected readonly partHint = partHint;
-
-  /** Component definitions from GET /api/components, scanner first. */
-  protected readonly orderedComponents = computed(() => {
-    const defs = this.meta.components() ?? [];
-    return orderComponents(defs.map((d) => d.id)).map((id) => defs.find((d) => d.id === id)!);
-  });
-
-  // ---------- Events ----------
-  protected readonly eventQuery = signal('');
-  protected readonly categories = EVENT_CATEGORIES;
-
-  /** Events grouped by category, filtered by the search box (name or description). */
-  protected readonly eventGroups = computed(() => {
-    const q = this.eventQuery().trim().toLowerCase();
-    const match = (e: EventInfo) =>
-      !q || e.source.toLowerCase().includes(q) || e.description.toLowerCase().includes(q) || String(e.code) === q;
-    return EVENT_CATEGORIES.map((c) => ({ ...c, events: EVENTS.filter((e) => e.category === c.id && match(e)) })).filter(
-      (g) => g.events.length,
-    );
-  });
-
-  /** "Scanner – work", "Payout – problem" for events a part counts (from GET /api/components). */
-  protected usedBy(source: string): string[] {
-    const out: string[] = [];
-    for (const c of this.orderedComponents()) {
-      if (c.problems?.includes(source)) out.push(`${partLabel(c.id)} – problem`);
-      if (c.work?.includes(source)) out.push(`${partLabel(c.id)} – work`);
-    }
-    return out;
-  }
-
-  /** Components besides the scanner and the recycler (described above them in text). */
-  protected readonly otherComponents = computed(() =>
-    this.orderedComponents().filter((c) => c.id !== PRIMARY_COMPONENT && c.id !== 'RECYCLER'),
-  );
 
   protected readonly sections = [
     { id: 'overview', title: 'What the Reporting System does' },
     { id: 'start', title: 'Where to start' },
-    { id: 'part-problems', title: 'Problems' },
-    { id: 'how-found', title: 'How problems are found' },
+    { id: 'part-problems', title: 'Scanner and recycler problems' },
     { id: 'mark-ok', title: 'Marking a part as OK' },
-    { id: 'reset', title: 'Resetting a machine' },
     { id: 'tiers', title: 'Tiers' },
     { id: 'numbers', title: 'Numbers and terms' },
     { id: 'pages', title: 'Pages' },
-    { id: 'events', title: 'Events' },
     { id: 'faults', title: 'Fault kinds' },
     { id: 'errors', title: 'Error messages' },
     { id: 'empty', title: 'Empty lists and missing parts' },
@@ -91,7 +47,7 @@ export class HelpPage {
     {
       message: 'Not found (404): Unit 42 not found.',
       meaning: 'There is no unit with this ID, or it has no statistics yet.',
-      action: 'Check the serial number. A brand-new unit appears after the statistics job has run (about every 5 minutes).',
+      action: 'Check the unit ID. A brand-new unit appears after the statistics job has run (about every 5 minutes).',
     },
     {
       message: 'limit must be between 1 and 1000',
@@ -107,11 +63,6 @@ export class HelpPage {
       message: "Field 'by' is required (or another text from the Mark as OK dialog)",
       meaning: 'The name is missing or too long (max 100 characters), or the note is longer than 500 characters.',
       action: 'Fill in your name, shorten the note, and try again. The dialog stays open with your input.',
-    },
-    {
-      message: "Field 'by' is required (Reset machine dialog)",
-      meaning: 'The name is missing in the Reset machine dialog.',
-      action: 'Fill in your name and press Reset machine again. Nothing was reset.',
     },
     {
       message: 'Service is temporarily unavailable (503). Please try again later.',

@@ -5,27 +5,16 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ApiCall } from '../core/api-call';
 import { AppMetaService } from '../core/app-meta.service';
 import { DevModeService } from '../core/dev-mode.service';
-import { ComponentUnit, IssueComponent, TIERS, Tier, UnitScore } from '../core/models';
+import { ISSUE_COMPONENTS, IssueComponent, TIERS, Tier, UnitScore } from '../core/models';
 import { UnitsApiService } from '../core/units-api.service';
 import { CallStatus } from '../shared/call-status';
-import {
-  PRIMARY_COMPONENT,
-  chipLabel,
-  hasProblem,
-  partLabel,
-  partName,
-  partsSeverity,
-  problemsOf,
-  sortByPartsFirst,
-} from '../shared/issues';
-import { locationShort, locationText } from '../shared/location';
+import { chipLabel, hasProblem, partLabel, partsSeverity, problemsOf, sortByPartsFirst } from '../shared/issues';
 import { TierBadge } from '../shared/tier-badge';
 
 export type Mode = 'problematic' | 'worst' | 'scores';
 export type SortKey =
   | 'serialNumber'
   | 'modelName'
-  | 'location'
   | 'parts'
   | 'tier'
   | 'ratioToModel'
@@ -37,8 +26,8 @@ type SortDir = 'asc' | 'desc';
 
 const MODES: Mode[] = ['problematic', 'worst', 'scores'];
 const SORT_KEYS: SortKey[] = [
-  'serialNumber', 'modelName', 'location', 'parts', 'tier', 'ratioToModel', 'faults',
-  'ratePerDay', 'modelMedianRate', 'exposureDays',
+  'unitId', 'serialNumber', 'modelName', 'parts', 'tier', 'ratioToModel', 'faults',
+  'ratePerDay', 'modelMedianRate', 'exposureDays', 'scope', 'topPart',
 ];
 const DEFAULT_LIMIT = 10;
 
@@ -71,15 +60,10 @@ export class ScoresPage {
   protected readonly dev = inject(DevModeService);
 
   protected readonly tiers = TIERS;
+  protected readonly issueComponents = ISSUE_COMPONENTS;
   protected readonly problemsOf = problemsOf;
   protected readonly chipLabel = chipLabel;
   protected readonly partLabel = partLabel;
-  protected readonly PARTS_ALL = PARTS_ALL;
-  protected readonly PART_PAGE = PART_PAGE;
-  protected readonly PARTS_NONE = PARTS_NONE;
-  protected readonly partName = partName;
-  protected readonly locationShort = locationShort;
-  protected readonly locationText = locationText;
 
   // ---------- Request parameters ----------
   protected readonly mode = signal<Mode>('problematic');
@@ -90,11 +74,9 @@ export class ScoresPage {
   // ---------- Client-side view ----------
   protected readonly search = signal('');
   protected readonly model = signal('');
-  /**
-   * Which part problems are shown: a component id (only units with a problem on that part),
-   * PARTS_ALL (a problem on any part) or PARTS_NONE (every unit). Starts with the scanner.
-   */
-  protected readonly parts = signal<IssueComponent>(DEFAULT_PARTS);
+  protected readonly scope = signal('');
+  /** Only units whose scanner / recycler has a problem (ACTIVE or RECURRING). */
+  protected readonly parts = signal<'' | IssueComponent>('');
   protected readonly sortKey = signal<SortKey | null>(null);
   protected readonly sortDir = signal<SortDir>('desc');
 
@@ -150,23 +132,25 @@ export class ScoresPage {
       !!(
         this.search().trim() ||
         this.model() ||
-        this.parts() !== DEFAULT_PARTS ||
-        (this.isPartView() && this.partLimit() !== DEFAULT_PART_LIMIT) ||
-        (!this.isPartView() && this.mode() !== 'problematic' && this.tier())
+        this.scope() ||
+        this.parts() ||
+        (this.mode() !== 'problematic' && this.tier())
       ),
   );
 
   protected readonly rows = computed(() => {
     const q = this.search().trim().toLowerCase();
     const model = this.model();
+    const scope = this.scope();
     const parts = this.parts();
     const tier = this.mode() === 'problematic' ? '' : this.tier();
     const filtered = (this.call.data() ?? []).filter(
       (u) =>
         (!q || (u.serialNumber ?? '').toLowerCase().includes(q)) &&
         (!model || u.modelName === model) &&
+        (!scope || (scope === 'NONE' ? u.scope === null : u.scope === scope)) &&
         (!tier || u.tier === tier) &&
-        matchesParts(u, parts),
+        (!parts || hasProblem(u, parts)),
     );
     const key = this.sortKey();
     // Default order: part problems first, then the backend's tier order.
@@ -183,10 +167,9 @@ export class ScoresPage {
     if (q.has('limit') && Number.isFinite(limit)) this.limit.set(limit);
     this.search.set(q.get('q') ?? '');
     this.model.set(q.get('model') ?? '');
-    const parts = (q.get('parts') ?? '').trim().toUpperCase();
-    if (parts) this.parts.set(parts === 'ALL_UNITS' ? PARTS_NONE : parts);
-    const plimit = Number(q.get('plimit'));
-    if (q.has('plimit') && Number.isFinite(plimit)) this.partLimit.set(plimit);
+    this.scope.set(q.get('scope') ?? '');
+    const parts = q.get('parts');
+    if (ISSUE_COMPONENTS.includes(parts as IssueComponent)) this.parts.set(parts as IssueComponent);
     const sort = q.get('sort');
     if (SORT_KEYS.includes(sort as SortKey)) this.sortKey.set(sort as SortKey);
     if (q.get('dir') === 'asc') this.sortDir.set('asc');
@@ -204,8 +187,8 @@ export class ScoresPage {
         limit: this.mode() === 'worst' && this.limit() !== DEFAULT_LIMIT ? this.limit() : null,
         q: this.search().trim() || null,
         model: this.model() || null,
-        parts: this.parts() === DEFAULT_PARTS ? null : this.parts(),
-        plimit: this.isPartView() && this.partLimit() !== DEFAULT_PART_LIMIT ? this.partLimit() : null,
+        scope: this.scope() || null,
+        parts: this.parts() || null,
         sort: this.sortKey(),
         dir: this.sortKey() && this.sortDir() === 'asc' ? 'asc' : null,
       };
@@ -246,26 +229,17 @@ export class ScoresPage {
     if (modeChanged || target === 'problematic') this.load();
   }
 
-  /** " (3)" – units with a problem on this part, from GET /api/summary; empty while it is not available. */
-  protected countLabel(component: IssueComponent): string {
-    const n = this.meta.summary()?.issues?.[component];
-    return n === undefined || n === null ? '' : ` (${n})`;
+  /** Dashboard "Scanner/Recycler problems" card: all units, filtered by that part. */
+  protected showParts(component: IssueComponent | ''): void {
+    const toggleOff = component !== '' && this.parts() === component && this.mode() === 'scores' && !this.tier();
+    this.parts.set(toggleOff ? '' : component);
+    if (component === '') return;
+    this.tier.set('');
+    if (this.mode() !== 'scores') {
+      this.mode.set('scores');
+      this.load();
+    }
   }
-
-  /** "No unit has a scanner problem right now." when only the part filter hides everything. */
-  protected readonly partEmptyMessage = computed(() => {
-    const name = partName(this.parts());
-    if (this.search().trim() || this.model()) return 'No units match the current filters.';
-    return `No unit has a ${name} problem right now.`;
-  });
-
-  protected readonly emptyMessage = computed(() => {
-    const parts = this.parts();
-    const otherFilters = this.search().trim() || this.model() || this.tier();
-    if (otherFilters || parts === PARTS_NONE) return 'No units match the current filters.';
-    if (parts === PARTS_ALL) return 'No unit has a part problem in this list right now.';
-    return `No unit has a ${partName(parts)} problem in this list right now.`;
-  });
 
   protected isActiveCard(tier: Tier): boolean {
     return !this.isPartView() && this.tier() === tier;
@@ -348,9 +322,8 @@ export class ScoresPage {
   protected clearViewFilters(): void {
     this.search.set('');
     this.model.set('');
-    const reload = this.parts() !== DEFAULT_PARTS || this.partLimit() !== DEFAULT_PART_LIMIT;
-    this.parts.set(DEFAULT_PARTS);
-    this.partLimit.set(DEFAULT_PART_LIMIT);
+    this.scope.set('');
+    this.parts.set('');
     if (this.mode() !== 'problematic') this.tier.set('');
     if (reload) this.load();
   }
@@ -397,7 +370,7 @@ function defaultDir(key: SortKey): SortDir {
 export function sortUnits(units: UnitScore[], key: SortKey, dir: SortDir): UnitScore[] {
   const sign = dir === 'asc' ? 1 : -1;
   const value = (u: UnitScore): string | number | null =>
-    key === 'tier' ? (u.tier ? TIERS.indexOf(u.tier) : null) : key === 'location' ? locationShort(u) : key === 'parts' ? partsSeverity(u) : (u[key] as string | number | null);
+    key === 'tier' ? TIERS.indexOf(u.tier) : key === 'parts' ? partsSeverity(u) : (u[key] as string | number | null);
   return [...units].sort((a, b) => {
     const va = value(a);
     const vb = value(b);

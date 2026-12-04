@@ -16,9 +16,9 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const text = (fixture.nativeElement as HTMLElement).querySelector('nav')?.textContent ?? '';
-    expect(text).not.toContain('Part problems');
-    expect(text).toContain('Unit faults');
-    expect(text).not.toContain('Unit ranking');
+    expect(text).toContain('Part problems');
+    expect(text.indexOf('Part problems')).toBeLessThan(text.indexOf('Unit ranking'));
+    expect(text).toContain('Unit ranking');
     expect(text).toContain('By fault kind');
     expect(text).toContain('Models');
   });

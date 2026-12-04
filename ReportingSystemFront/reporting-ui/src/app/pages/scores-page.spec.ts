@@ -10,8 +10,8 @@ import { ScoresPage, sortUnits } from './scores-page';
 
 function unit(partial: Partial<UnitScore>): UnitScore {
   return {
-    unitId: 1, modelName: 'Pro', faults: 10, exposureDays: 90, ratePerDay: 0.1,
-    modelMedianRate: 0.1, ratioToModel: 1, tier: 'OK', issues: [],
+    unitId: 1, serialNumber: 'SN-1', modelName: 'Pro', faults: 10, exposureDays: 90, ratePerDay: 0.1,
+    modelMedianRate: 0.1, ratioToModel: 1, tier: 'OK', topPart: null, topPartFaults: 0, topPartShare: null, scope: null, issues: [],
     ...partial,
     serialNumber: partial.serialNumber ?? `SN-${partial.unitId ?? 1}`,
   } as UnitScore;
@@ -22,7 +22,7 @@ describe('ScoresPage', () => {
 
   async function create(url: string) {
     const scannerProblem = {
-      component: 'SCANNER', status: 'ACTIVE', metric: 'SHARE', value: 0.3, modelMedian: 0.08, ratio: 3.75,
+      component: 'SCANNER', status: 'ACTIVE', metric: 'REJECT_SHARE', value: 0.3, modelMedian: 0.08, ratio: 3.75,
       sample: 600, enoughData: true, countingSince: '2026-07-29T10:00:30', lastOkAt: null, lastOkBy: null, lastOkNote: null,
     } as const;
     const req = (path: string) => ({
@@ -68,7 +68,7 @@ describe('ScoresPage', () => {
 describe('ScoresPage – Parts', () => {
   it('shows a chip per problem and filters by part from the query string', async () => {
     const problem = {
-      component: 'SCANNER', status: 'RECURRING', metric: 'SHARE', value: 0.3, modelMedian: 0.08, ratio: 3.75,
+      component: 'SCANNER', status: 'RECURRING', metric: 'REJECT_SHARE', value: 0.3, modelMedian: 0.08, ratio: 3.75,
       sample: 600, enoughData: true, countingSince: '2026-07-29T10:00:30', lastOkAt: null, lastOkBy: null, lastOkNote: null,
     } as const;
     const data = [unit({ unitId: 1 }), unit({ unitId: 2, issues: [problem] })];
@@ -82,12 +82,11 @@ describe('ScoresPage – Parts', () => {
           useValue: {
             scores: () => ({ url: '/api/units/scores', result$: of(data) }),
             summary: () => ({ url: '', result$: of(null) }),
-            components: () => ({ url: '', result$: of([]) }),
           },
         },
       ],
     });
-    await TestBed.inject(Router).navigateByUrl('/units?mode=scores&parts=ALL');
+    await TestBed.inject(Router).navigateByUrl('/units?mode=scores&parts=SCANNER');
     const fixture = TestBed.createComponent(ScoresPage);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
@@ -100,7 +99,7 @@ describe('ScoresPage – Parts', () => {
 describe('ScoresPage – default order', () => {
   it('shows part problems first, then keeps the backend (tier) order', async () => {
     const active = {
-      component: 'RECYCLER', status: 'ACTIVE', metric: 'PER_DAY', value: 0.5, modelMedian: 0.1, ratio: 5,
+      component: 'RECYCLER', status: 'ACTIVE', metric: 'FAULTS_PER_DAY', value: 0.5, modelMedian: 0.1, ratio: 5,
       sample: 20, enoughData: true, countingSince: '2026-07-29T10:00:30', lastOkAt: null, lastOkBy: null, lastOkNote: null,
     } as const;
     const data = [
@@ -118,16 +117,15 @@ describe('ScoresPage – default order', () => {
           useValue: {
             scores: () => ({ url: '/api/units/scores', result$: of(data) }),
             summary: () => ({ url: '', result$: of(null) }),
-            components: () => ({ url: '', result$: of([]) }),
           },
         },
       ],
     });
-    await TestBed.inject(Router).navigateByUrl('/units?mode=scores&parts=NONE');
+    await TestBed.inject(Router).navigateByUrl('/units?mode=scores');
     const fixture = TestBed.createComponent(ScoresPage);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    const ids = [...el.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent?.trim().replace(/^SN-/, ''));
+    const ids = [...el.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent?.trim());
     expect(ids).toEqual(['3', '1', '2']);
     const headers = [...el.querySelectorAll('thead th')].map((th) => th.textContent?.trim().replace(/\s+/g, ' '));
     expect(headers.indexOf('Part problems')).toBeLessThan(headers.indexOf('Tier'));

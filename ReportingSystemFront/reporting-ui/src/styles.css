@@ -581,7 +581,6 @@ table.sortable th.num button {
   border-radius: 8px;
 }
 
-.issue-box.issue-PROBLEM,
 .issue-box.issue-ACTIVE {
   background: var(--watch-bg);
   border-color: #f3d19e;
@@ -600,7 +599,6 @@ table.sortable th.num button {
   gap: 2px;
 }
 
-.issue-PROBLEM .issue-title,
 .issue-ACTIVE .issue-title {
   color: var(--watch);
 }
@@ -631,7 +629,6 @@ table.sortable th.num button {
   font-weight: 600;
 }
 
-.chip-PROBLEM,
 .chip-ACTIVE {
   background: var(--watch-bg);
   color: var(--watch);
@@ -1064,213 +1061,3 @@ td.secondary-col {
     columns: 2;
   }
 }
-
-/* ---------- The primary component (scanner) stands out ---------- */
-.part-card.primary-part {
-  min-width: 280px;
-  border-left-width: 8px;
-  border-left-color: var(--critical);
-}
-
-.part-card.primary-part .part-card-count {
-  font-size: 40px;
-  color: var(--critical);
-}
-
-.part-card.primary-part .part-card-label {
-  font-size: 15px;
-}
-
-.part-switch .part-tab.primary-part .part-tab-label {
-  font-size: 18px;
-}
-
-.part-switch .part-tab.primary-part .part-tab-count {
-  color: var(--critical);
-}
-
-/* ---------- Machine reset ---------- */
-button.danger {
-  background: var(--critical);
-  border-color: var(--critical);
-  color: #fff;
-}
-
-button.danger:hover:not(:disabled) {
-  background: #a51f1f;
-}
-
-button.danger-outline {
-  border-color: #f0b4ae;
-  color: var(--critical);
-  background: #fff;
-}
-
-button.danger-outline:hover:not(:disabled) {
-  background: var(--critical-bg);
-}
-
-.unit-title .reset-button {
-  margin-left: auto;
-}
-
-.last-reset {
-  margin: -4px 0 12px;
-  font-size: 13px;
-}
-
-.last-reset-label {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 1px 8px;
-  border-radius: 10px;
-  background: #e0e7ff;
-  color: #3730a3;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.reset-warning {
-  margin: 8px 0 4px;
-  padding: 10px 14px;
-  border: 1px solid #f5c2bd;
-  border-radius: 8px;
-  background: var(--critical-bg);
-  font-size: 13px;
-}
-
-.reset-warning p {
-  margin: 0 0 4px;
-}
-
-.reset-warning ul {
-  margin: 4px 0 6px;
-  padding-left: 20px;
-}
-
-.history h3 {
-  font-size: 14px;
-  margin: 16px 0 8px;
-}
-
-.history summary .muted {
-  margin-left: 8px;
-}
-
-/* All parts overview (unit page) */
-.parts-overview {
-  margin: 4px 0 12px;
-}
-
-.parts-overview > summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding: 4px 0;
-}
-
-.parts-table td,
-.parts-table th {
-  white-space: nowrap;
-}
-
-.parts-table tr.primary-row td:first-child {
-  border-left: 3px solid var(--primary);
-}
-
-.chip-NODATA {
-  background: #eef0f3;
-  color: #555;
-}
-
-.parts-ok .muted.small {
-  margin-left: 6px;
-}
-
-.help-hint-inline {
-  color: var(--muted, #666);
-  font-size: 13px;
-  margin-left: 4px;
-}
-
-/* Part problem dropdown (Unit faults) – the main choice on the page */
-.parts-filter {
-  margin: 4px 0 16px;
-}
-
-.parts-select {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.parts-select .parts-filter-label {
-  font-size: 18px;
-  font-weight: 700;
-  margin: 0;
-}
-
-.parts-select select {
-  min-width: 300px;
-  padding: 10px 14px;
-  font-size: 18px;
-  font-weight: 600;
-  border: 2px solid var(--primary);
-  border-radius: 10px;
-  background-color: #fff;
-  cursor: pointer;
-}
-
-.unit-title h1 .unit-word {
-  color: var(--muted, #6b7280);
-  font-weight: 500;
-  margin-right: 6px;
-}
-
-/* Help – events */
-.event-search {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 320px;
-  margin: 8px 0 4px;
-  font-size: 13px;
-}
-
-.events-table td:nth-child(3) {
-  min-width: 260px;
-}
-
-/* ---------- Unit charts ---------- */
-.charts-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.charts-grid > .card { margin: 0; }
-.chart-card h2 { margin: 0 0 8px; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.chart { width: 100%; height: 260px; }
-.chart-small { height: 230px; }
-.chart-caption { margin: 6px 0 0; font-size: 0.9rem; }
-.chart-compare .chart-caption { font-weight: 600; font-size: 1rem; }
-.chart-compare { grid-column: 1; grid-row: 1; }
-.chart-part { grid-column: 2; grid-row: 1; }
-.chart-kinds { grid-column: 1 / -1; grid-row: 2; }
-.chart-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.chart-part-select { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
-.status-badge {
-  font-size: 0.75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-  background: var(--ok-bg); color: var(--ok);
-}
-.status-badge.problem { background: var(--critical-bg); color: var(--critical); }
-@media (max-width: 900px) {
-  .charts-grid { grid-template-columns: minmax(0, 1fr); }
-  .chart-compare, .chart-part, .chart-kinds { grid-column: auto; grid-row: auto; }
-}
-.line-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 4px; padding: 0; font-size: 0.85rem; color: var(--muted); }
-.line-legend li { display: flex; align-items: center; gap: 6px; }
-.line-legend .dash { display: inline-block; width: 18px; border-top: 2px dashed; }
-.load-more { display: flex; justify-content: center; margin: 12px 0 4px; }

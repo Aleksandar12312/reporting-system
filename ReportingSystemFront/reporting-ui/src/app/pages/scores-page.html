@@ -2,23 +2,29 @@
   <h1>Unit faults</h1>
 </div>
 
-<!-- Part problem picker (the main choice on this page), counts from GET /api/summary -->
-<div class="parts-filter">
-  <label class="parts-select">
-    <span class="parts-filter-label">Show problems with</span>
-    <select name="parts" [ngModel]="parts()" (ngModelChange)="onPartsChange($event)">
-      @for (c of issueComponents(); track c) {
-        <option [value]="c">{{ partLabel(c) }}{{ countLabel(c) }}</option>
-      }
-      <option [value]="PARTS_ALL">All problems</option>
-      <option disabled>──────────</option>
-      <option [value]="PARTS_NONE">All units (no part filter)</option>
-    </select>
-  </label>
-</div>
-
-<!-- Tier counts (secondary), hidden while GET /api/summary is not available -->
+<!-- Dashboard from GET /api/summary (hidden while that endpoint is not available):
+     part problems first, tier counts second -->
 @if (meta.summary(); as s) {
+  @if (s.issues; as issues) {
+    <div class="part-cards">
+      @for (c of issueComponents; track c) {
+        <button
+          type="button"
+          class="part-card"
+          [class.active]="parts() === c"
+          [attr.aria-pressed]="parts() === c"
+          (click)="showParts(c)"
+        >
+          <span class="part-card-count">{{ issues[c] ?? 0 }}</span>
+          <span class="part-card-label">{{ partLabel(c) }} problems</span>
+        </button>
+      }
+      <div class="tier-cards-note muted small">
+        {{ s.unitCount }} units · last {{ s.windowDays }} days<br />
+        Click a card to filter the list.
+      </div>
+    </div>
+  }
   <div class="tier-cards secondary">
     <span class="tier-cards-title muted small">Tier</span>
     @for (t of tiers; track t) {
@@ -33,7 +39,9 @@
         <span class="tier-card-label">{{ t }}</span>
       </button>
     }
-    <div class="tier-cards-note muted small">{{ s.unitCount }} units · last {{ s.windowDays }} days</div>
+    @if (!s.issues) {
+      <div class="tier-cards-note muted small">{{ s.unitCount }} units · last {{ s.windowDays }} days</div>
+    }
   </div>
 }
 
@@ -64,23 +72,27 @@
     <button type="button" (click)="clearViewFilters()" [disabled]="!hasViewFilters()">Clear filters</button>
   </form>
 
-  <app-call-status [call]="partCall" [emptyText]="partEmptyMessage()" />
+<div class="parts-filter" role="group" aria-label="Filter by part problem">
+  <span class="parts-filter-label">Part problems</span>
+  <button type="button" [class.active]="parts() === ''" [attr.aria-pressed]="parts() === ''" (click)="showParts('')">All units</button>
+  @for (c of issueComponents; track c) {
+    <button type="button" [class.active]="parts() === c" [attr.aria-pressed]="parts() === c" (click)="parts.set(c)">
+      {{ partLabel(c) }}
+    </button>
+  }
+</div>
 
-  @if (partCall.data(); as units) {
-    @if (units.length) {
-      <p class="muted small">
-        @if (partRows().length === units.length) {
-          {{ units.length }} unit(s)
-        } @else {
-          Showing {{ partRows().length }} of {{ units.length }} unit(s)
-        }
-        with a problem on the {{ partName(parts()) }}, highest {{ partName(parts()) }} ratio first.
-        Click a row to open the unit; click a column header to sort.
-      </p>
-      @if (partRows().length) {
-        <ng-container *ngTemplateOutlet="unitTable; context: { $implicit: partRows() }" />
-      } @else {
-        <div class="status muted">No units match the current filters.</div>
+<form class="filters" (ngSubmit)="load()">
+  <label>
+    Search
+    <input name="q" type="search" placeholder="Serial number or ID" [(ngModel)]="search" />
+  </label>
+  <label>
+    Tier
+    <select name="tier" [ngModel]="tier()" (ngModelChange)="onTierChange($event)">
+      <option value="">{{ mode() === 'problematic' ? 'All (WATCH + CRITICAL)' : 'All tiers' }}</option>
+      @for (t of tierOptions(); track t) {
+        <option [value]="t">{{ t }}</option>
       }
       @if (canLoadMore()) {
         <div class="load-more">
@@ -156,6 +168,66 @@
       } @else {
         <div class="status muted">{{ emptyMessage() }}</div>
       }
+      Part problems first, then tier. Click a row to open the unit; click a column header to sort.
+    </p>
+    @if (rows().length) {
+      <div class="table-wrap">
+        <table class="clickable sortable">
+          <thead>
+            <tr>
+              <th [attr.aria-sort]="ariaSort('unitId')"><button type="button" (click)="sortBy('unitId')">ID {{ sortMark('unitId') }}</button></th>
+              <th [attr.aria-sort]="ariaSort('serialNumber')"><button type="button" (click)="sortBy('serialNumber')">Serial number {{ sortMark('serialNumber') }}</button></th>
+              <th [attr.aria-sort]="ariaSort('modelName')"><button type="button" (click)="sortBy('modelName')">Model {{ sortMark('modelName') }}</button></th>
+              <th [attr.aria-sort]="ariaSort('parts')"><button type="button" (click)="sortBy('parts')">Part problems {{ sortMark('parts') }}</button></th>
+              <th [attr.aria-sort]="ariaSort('tier')"><button type="button" (click)="sortBy('tier')">Tier {{ sortMark('tier') }}</button></th>
+              <th class="num" [attr.aria-sort]="ariaSort('ratioToModel')"><button type="button" (click)="sortBy('ratioToModel')">Ratio {{ sortMark('ratioToModel') }}</button></th>
+              <th class="num" [attr.aria-sort]="ariaSort('faults')"><button type="button" (click)="sortBy('faults')">Faults {{ sortMark('faults') }}</button></th>
+              <th class="num" [attr.aria-sort]="ariaSort('ratePerDay')"><button type="button" (click)="sortBy('ratePerDay')">Faults / day {{ sortMark('ratePerDay') }}</button></th>
+              <th class="num" [attr.aria-sort]="ariaSort('modelMedianRate')"><button type="button" (click)="sortBy('modelMedianRate')">Model median {{ sortMark('modelMedianRate') }}</button></th>
+              <th class="num" [attr.aria-sort]="ariaSort('exposureDays')"><button type="button" (click)="sortBy('exposureDays')">Days {{ sortMark('exposureDays') }}</button></th>
+              <th [attr.aria-sort]="ariaSort('scope')"><button type="button" (click)="sortBy('scope')">Scope {{ sortMark('scope') }}</button></th>
+              <th [attr.aria-sort]="ariaSort('topPart')"><button type="button" (click)="sortBy('topPart')">Top component {{ sortMark('topPart') }}</button></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (u of rows(); track u.unitId) {
+              <tr (click)="openUnit(u.unitId)" tabindex="0" (keydown.enter)="openUnit(u.unitId)">
+                <td>{{ u.unitId }}</td>
+                <td><strong>{{ u.serialNumber || '—' }}</strong></td>
+                <td>{{ u.modelName || '—' }}</td>
+                <td class="parts">
+                  @for (i of problemsOf(u); track i.component) {
+                    <span [class]="'chip chip-' + i.status">{{ chipLabel(i) }}</span>
+                  } @empty {
+                    <span class="muted">—</span>
+                  }
+                </td>
+                <td><app-tier-badge [tier]="u.tier" /></td>
+                <td class="num">
+                  @if (u.ratioToModel !== null) { {{ u.ratioToModel | number: '1.1-1' }}× } @else { — }
+                </td>
+                <td class="num">{{ u.faults }}</td>
+                <td class="num">{{ u.ratePerDay | number: '1.2-2' }}</td>
+                <td class="num">
+                  @if (u.modelMedianRate !== null) { {{ u.modelMedianRate | number: '1.2-2' }} } @else { — }
+                </td>
+                <td class="num">{{ u.exposureDays | number: '1.0-1' }}</td>
+                <td>{{ u.scope ?? '—' }}</td>
+                <td>
+                  @if (u.topPart) {
+                    {{ u.topPart }}
+                    <span class="muted">({{ u.topPartFaults }}@if (u.topPartShare !== null) {, {{ u.topPartShare | percent: '1.0-0' }}})</span>
+                  } @else {
+                    —
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="status muted">No units match the current filters.</div>
     }
   }
 }

@@ -1,18 +1,15 @@
 import { ComponentIssue, UnitScore } from '../core/models';
 import {
   chipLabel,
-  componentsOf,
+  daysSince,
   hasProblem,
   isCollecting,
   issueDetail,
   issueHint,
   issueOf,
   issueTitle,
-  lacksData,
   markedOkMessage,
-  orderComponents,
-  partDescription,
-  partLabel,
+  partHint,
   partsSeverity,
   problemsOf,
   sortByPart,
@@ -22,7 +19,7 @@ import {
 
 function issue(partial: Partial<ComponentIssue>): ComponentIssue {
   return {
-    component: 'SCANNER', status: 'OK', metric: 'SHARE', value: 0.05, modelMedian: 0.08, ratio: 0.6,
+    component: 'SCANNER', status: 'OK', metric: 'REJECT_SHARE', value: 0.05, modelMedian: 0.08, ratio: 0.6,
     sample: 100, enoughData: true, countingSince: '2026-07-29T10:00:30', lastOkAt: null, lastOkBy: null, lastOkNote: null,
     ...partial,
   };
@@ -34,7 +31,7 @@ describe('issue helpers', () => {
   const now = new Date('2026-10-27T12:00:00Z');
 
   it('finds entries by component, not by position', () => {
-    const recycler = issue({ component: 'RECYCLER', metric: 'PER_DAY' });
+    const recycler = issue({ component: 'RECYCLER', metric: 'FAULTS_PER_DAY' });
     const scanner = issue({ component: 'SCANNER' });
     const u = unitWith([recycler, scanner]); // reversed order on purpose
     expect(issueOf(u, 'SCANNER')).toBe(scanner);
@@ -52,16 +49,52 @@ describe('issue helpers', () => {
     expect(hasProblem(u, 'RECYCLER')).toBe(true);
   });
 
+  it('copes with a unit without issues', () => {
+    expect(problemsOf({ unitId: 1 } as UnitScore)).toEqual([]);
+    expect(hasProblem({ unitId: 1 } as UnitScore, 'SCANNER')).toBe(false);
+  });
+
+  it('builds the ACTIVE titles', () => {
+    expect(issueTitle(issue({ status: 'ACTIVE' }), now)).toBe('Something is wrong with the scanner.');
+    expect(issueTitle(issue({ component: 'RECYCLER', status: 'ACTIVE' }), now)).toBe('Something is wrong with the recycler.');
+  });
+
   it('builds the RECURRING title with whole days since lastOkAt', () => {
     const recurring = issue({ status: 'RECURRING', lastOkAt: '2026-10-22T08:00:00' });
     expect(issueTitle(recurring, now)).toBe('Something is wrong with the scanner again, 5 days after it was marked OK.');
     expect(issueTitle(issue({ status: 'RECURRING', lastOkAt: '2026-10-26T10:00:00' }), now)).toContain('again, 1 day after');
   });
 
+  it('formats the scanner detail as whole percent', () => {
+    expect(issueDetail(issue({ value: 0.3, modelMedian: 0.08 }))).toBe('Rejects 30% of notes (similar units: 8%).');
+  });
+
+  it('formats the recycler detail with two decimals', () => {
+    const rc = issue({ component: 'RECYCLER', metric: 'FAULTS_PER_DAY', value: 0.12, modelMedian: 0.1 });
+    expect(issueDetail(rc)).toBe('0.12 faults per day (similar units: 0.10).');
+  });
+
+  it('leaves out the brackets when the model median is unknown', () => {
+    expect(issueDetail(issue({ value: 0.27, modelMedian: null }))).toBe('Rejects 27% of notes.');
+  });
+
+  it('counts whole days', () => {
+    expect(daysSince('2026-10-25T12:00:01', now)).toBe(1);
+    expect(daysSince(null, now)).toBeNull();
+  });
+
   it('detects the quiet "collecting new data" case', () => {
     expect(isCollecting(issue({ status: 'OK', lastOkAt: '2026-10-27T10:00:00', enoughData: false }))).toBe(true);
     expect(isCollecting(issue({ status: 'OK', lastOkAt: null, enoughData: false }))).toBe(false);
     expect(isCollecting(issue({ status: 'ACTIVE', lastOkAt: '2026-10-27T10:00:00', enoughData: false }))).toBe(false);
+  });
+
+  it('has the confirmation and chip texts', () => {
+    expect(markedOkMessage('SCANNER')).toBe('Scanner marked as OK.');
+    expect(markedOkMessage('RECYCLER')).toBe('Recycler marked as OK.');
+    expect(markedOkMessage('ALL')).toBe('All problems marked as OK.');
+    expect(chipLabel(issue({ status: 'ACTIVE' }))).toBe('Scanner');
+    expect(chipLabel(issue({ component: 'RECYCLER', status: 'RECURRING' }))).toBe('Recycler again');
   });
 
   it('ranks units by part severity: recurring, then number of problems', () => {
@@ -78,6 +111,12 @@ describe('issue helpers', () => {
     expect(sortByPartsFirst([none, oneActive, twoActive, recurring]).map((u) => u.unitId)).toEqual([4, 3, 2, 1]);
   });
 
+  it('keeps the incoming (tier) order for units with equal part severity', () => {
+    const a = { ...unitWith([]), unitId: 7 };
+    const b = { ...unitWith([]), unitId: 3 };
+    expect(sortByPartsFirst([a, b]).map((u) => u.unitId)).toEqual([7, 3]);
+  });
+
   it('orders one part by status, then ratio (nulls last), then value', () => {
     const u = (id: number, partial: Partial<ComponentIssue>) => ({ ...unitWith([issue(partial)]), unitId: id });
     const list = [
@@ -90,49 +129,19 @@ describe('issue helpers', () => {
     expect(sortByPart(list, 'SCANNER').map((x) => x.unitId)).toEqual([4, 5, 1, 3, 2]);
   });
 
-  it('keeps the scanner first and the backend order for the rest', () => {
-    expect(orderComponents(['RECYCLER', 'COINS', 'SCANNER', 'COINS'])).toEqual(['SCANNER', 'RECYCLER', 'COINS']);
-    expect(orderComponents(['COINS', 'RECYCLER'])).toEqual(['COINS', 'RECYCLER']);
-    expect(componentsOf([unitWith([issue({ component: 'RECYCLER' }), issue({ component: 'SCANNER' })])])).toEqual([
-      'SCANNER',
-      'RECYCLER',
-    ]);
+  it('labels statuses', () => {
+    expect(statusLabel(issue({ status: 'RECURRING' }))).toBe('Recurring');
+    expect(statusLabel(issue({ status: 'ACTIVE' }))).toBe('Active');
+    expect(statusLabel(null)).toBe('—');
   });
 
-  it('knows the payout, jam and float parts (all SHARE)', () => {
-    expect(partLabel('PAYOUT')).toBe('Payout');
-    expect(partLabel('JAM')).toBe('Note jams');
-    expect(partLabel('FLOAT')).toBe('Float');
-    const payout = issue({ component: 'PAYOUT', status: 'ACTIVE', value: 0.12, modelMedian: 0.04 });
-    expect(issueDetail(payout)).toBe('12% of payouts failed.');
-    expect(issueHint(payout)).toBe('The payout module may need to be checked.');
-    const jam = issue({ component: 'JAM', status: 'RECURRING', value: 0.05, modelMedian: 0.01, lastOkAt: null });
-    expect(issueDetail(jam)).toBe('5% of moved notes jammed.');
-    expect(issueTitle(jam)).toBe('Something is wrong with the note path again.');
-    expect(chipLabel(jam)).toBe('Note jams again');
-    const float = issue({ component: 'FLOAT', status: 'ACTIVE', value: 0.5, modelMedian: null });
-    expect(issueDetail(float)).toBe('50% of float setups were incomplete.');
-    expect(markedOkMessage('FLOAT')).toBe('Float marked as OK.');
-    expect(partDescription('FLOAT')).toContain('float setups');
-  });
-
-  it('shows "Not enough data" instead of OK when the backend cannot judge the part', () => {
-    const noData = issue({ component: 'FLOAT', status: 'OK', enoughData: false, value: null });
-    expect(lacksData(noData)).toBe(true);
-    expect(statusLabel(noData)).toBe('Not enough data');
-    expect(lacksData(issue({ status: 'OK', enoughData: true }))).toBe(false);
-    expect(lacksData(issue({ status: 'ACTIVE', enoughData: false }))).toBe(false);
-    expect(statusLabel(issue({ status: 'OK' }))).toBe('OK');
-  });
-
-  it('understands the PROBLEM status', () => {
-    const p = issue({ component: 'PAYOUT', status: 'PROBLEM' as never });
-    const u = { ...unitWith([issue({ status: 'OK' }), p]), unitId: 1 };
-    expect(problemsOf(u)).toEqual([p]);
-    expect(hasProblem(u, 'PAYOUT')).toBe(true);
-    expect(statusLabel(p)).toBe('Problem');
-    expect(chipLabel(p)).toBe('Payout');
-    expect(issueTitle(p)).toBe('Something is wrong with the payout.');
-    expect(partsSeverity(u)).toBeGreaterThan(0);
+  it('suggests cleaning the scanner and checking the recycler', () => {
+    expect(issueHint(issue({ status: 'ACTIVE' }))).toBe('The scanner may need cleaning.');
+    expect(issueHint(issue({ component: 'RECYCLER', status: 'ACTIVE' }))).toBe('The recycler may need to be checked.');
+    expect(issueHint(issue({ status: 'RECURRING' }))).toBe(
+      'The scanner may need cleaning. The problem came back after the last fix.',
+    );
+    expect(partHint('SCANNER')).toContain('scanner cleaned');
+    expect(partHint('RECYCLER')).toContain('recycler checked');
   });
 });

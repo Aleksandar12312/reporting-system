@@ -73,6 +73,15 @@ describe('MarkOkDialog', () => {
     expect(api.markAllOk).toHaveBeenCalledWith(42, { by: 'Ana', note: null });
   });
 
+  it('remembers the name for the next dialog', async () => {
+    const first = await setup('SCANNER');
+    await type(first, 'input[name=by]', 'Marko');
+    first.componentInstance.submit();
+    TestBed.resetTestingModule();
+    const second = await setup('RECYCLER');
+    expect(el(second).querySelector<HTMLInputElement>('input[name=by]')!.value).toBe('Marko');
+  });
+
   it('stays open and shows the backend error inside the dialog', async () => {
     const fixture = await setup('SCANNER');
     api.markOk.mockReturnValue({

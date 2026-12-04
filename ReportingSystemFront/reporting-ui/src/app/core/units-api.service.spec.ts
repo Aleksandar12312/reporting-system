@@ -30,15 +30,9 @@ describe('UnitsApiService', () => {
     ['fault kinds', () => api.faultKinds(), '/api/fault-kinds'],
     ['summary', () => api.summary(), '/api/summary'],
     ['models', () => api.models(), '/api/models'],
-    ['part daily', () => api.componentDaily(17, 'SCANNER'), '/api/units/17/components/SCANNER/daily'],
+    ['faults daily', () => api.unitFaultsDaily(17, 90), '/api/units/17/faults/daily?days=90'],
     ['ack history', () => api.ackHistory(17), '/api/units/17/issues/history'],
     ['ack history with limit', () => api.ackHistory(17, 5), '/api/units/17/issues/history?limit=5'],
-    ['components', () => api.components(), '/api/components'],
-    ['search by serial', () => api.searchUnits('MCH-01', 10), '/api/units/search?serial=MCH-01&limit=10'],
-    ['unit by serial', () => api.unitBySerial('MCH-01012'), '/api/units/by-serial?serial=MCH-01012'],
-    ['resets', () => api.unitResets(17, 50), '/api/units/17/resets?limit=50'],
-    ['component units', () => api.componentUnits('SCANNER'), '/api/components/SCANNER/units'],
-    ['component units with status and limit', () => api.componentUnits('JAM', 'RECURRING', 20), '/api/components/JAM/units?status=RECURRING&limit=20'],
   ];
 
   for (const [name, make, expected] of cases) {
@@ -56,6 +50,26 @@ describe('UnitsApiService', () => {
     const req = api.markOk(42, 'SCANNER', { by: 'Marko', note: 'scanner cleaned' });
     expect(req.url).toBe('/api/units/42/issues/SCANNER/ack');
     expect(req.method).toBe('POST');
+    req.result$.subscribe();
+    const call = http.expectOne('/api/units/42/issues/SCANNER/ack');
+    expect(call.request.method).toBe('POST');
+    expect(call.request.body).toEqual({ by: 'Marko', note: 'scanner cleaned' });
+    expect(call.request.headers.get('Content-Type')).toBe('application/json');
+    call.flush({});
+  });
+
+  it('posts "mark all as OK"', () => {
+    const req = api.markAllOk(42, { by: 'Ana' });
+    req.result$.subscribe();
+    const call = http.expectOne('/api/units/42/issues/ack');
+    expect(call.request.method).toBe('POST');
+    expect(call.request.body).toEqual({ by: 'Ana' });
+    call.flush({});
+  });
+
+  it('leaves empty parameters out of the query string', () => {
+    const req = api.problematic('' as never);
+    expect(req.url).toBe('/api/units/problematic');
     req.result$.subscribe();
     const call = http.expectOne('/api/units/42/issues/SCANNER/ack');
     expect(call.request.method).toBe('POST');

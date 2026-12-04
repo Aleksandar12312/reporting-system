@@ -4,7 +4,7 @@ import { ApiCall } from '../core/api-call';
 import { DevModeService } from '../core/dev-mode.service';
 import { UnitScore } from '../core/models';
 import { UnitsApiService } from '../core/units-api.service';
-import { AckTarget, notePlaceholder, partName } from './issues';
+import { AckTarget, partName } from './issues';
 
 export const NAME_STORAGE_KEY = 'reporting-ui.ackName';
 export const NAME_MAX = 100;
@@ -27,11 +27,7 @@ export const NOTE_MAX = 500;
       (keydown.escape)="cancel()"
     >
       <h2 id="mark-ok-title">{{ title() }}</h2>
-      <p class="muted small">
-        @if (unitLabel()) {Unit {{ unitLabel() }}. }Clears the message for {{ target() === 'ALL' ? 'these parts' : 'this part' }} only:
-        the backend starts counting {{ target() === 'ALL' ? 'them' : 'it' }} again from now. The tier and the other
-        parts stay as they are. After a service, use <strong>Reset machine</strong> instead.
-      </p>
+      <p class="muted small">Unit #{{ unitId() }}. The backend starts counting this part again from now.</p>
 
       <form (ngSubmit)="submit()">
         <label class="field">
@@ -52,7 +48,7 @@ export const NOTE_MAX = 500;
             name="note"
             rows="3"
             [maxlength]="noteMax"
-            [placeholder]="'e.g. ' + placeholder()"
+            [placeholder]="'e.g. ' + (target() === 'RECYCLER' ? 'jam cleared' : 'scanner cleaned')"
             [(ngModel)]="note"
           ></textarea>
           <span class="muted small counter">{{ note().length }} / {{ noteMax }}</span>
@@ -80,8 +76,6 @@ export class MarkOkDialog {
   protected readonly dev = inject(DevModeService);
 
   readonly unitId = input.required<number | string>();
-  /** Serial number shown to the user (the id is only used in the request URL). */
-  readonly unitLabel = input<string | null>(null);
   readonly target = input.required<AckTarget>();
 
   /** The unit as the backend returned it after the POST. */
@@ -96,10 +90,8 @@ export class MarkOkDialog {
   protected readonly call = new ApiCall<UnitScore>();
 
   protected readonly title = computed(() =>
-    this.target() === 'ALL' ? 'Mark all problems as OK' : `Mark ${partName(this.target())} as OK`,
+    this.target() === 'ALL' ? 'Mark all problems as OK' : `Mark ${partName(this.target() as 'SCANNER')} as OK`,
   );
-
-  protected readonly placeholder = computed(() => notePlaceholder(this.target()));
 
   protected readonly canSubmit = computed(() => this.name().trim().length > 0 && !this.call.loading());
 
@@ -133,7 +125,7 @@ export class MarkOkDialog {
   }
 }
 
-export function readStoredName(): string {
+function readStoredName(): string {
   try {
     return localStorage.getItem(NAME_STORAGE_KEY) ?? '';
   } catch {
@@ -141,7 +133,7 @@ export function readStoredName(): string {
   }
 }
 
-export function storeName(name: string): void {
+function storeName(name: string): void {
   try {
     localStorage.setItem(NAME_STORAGE_KEY, name);
   } catch {

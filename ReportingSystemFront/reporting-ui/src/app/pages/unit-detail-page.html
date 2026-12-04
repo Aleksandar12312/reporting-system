@@ -12,16 +12,6 @@
         {{ s.serialNumber || '—' }}
       }
     </h1>
-    @if (summary()) {
-      <button
-        type="button"
-        class="danger-outline reset-button"
-        title="After a service: start counting from zero for the tier and all parts"
-        (click)="resetOpen.set(true)"
-      >
-        Reset machine
-      </button>
-    }
   </div>
   @if (lastReset(); as r) {
     <p class="last-reset">
@@ -39,7 +29,7 @@
 
   @if (summary(); as s) {
     <!-- Scanner / recycler messages -->
-    <div class="issues" aria-label="Problems">
+    <div class="issues" aria-label="Part problems">
       @if (problems().length) {
         <div class="issues-head">
           <a routerLink="/help" fragment="part-problems" class="small">What do these messages mean?</a>
@@ -66,13 +56,7 @@
         @if (s.issues?.length) {
           <div class="parts-ok">
             <span class="parts-ok-dot" aria-hidden="true"></span>
-            No problems.
-            @if (partsWithoutData().length) {
-              <span class="muted small">
-                Not enough data yet for:
-                @for (i of partsWithoutData(); track i.component; let last = $last) {{{ partLabel(i.component) }}@if (!last) {, }}.
-              </span>
-            }
+            No problem with the scanner or the recycler.
           </div>
         }
       }
@@ -83,48 +67,6 @@
         </p>
       }
     </div>
-
-    @if (allParts().length) {
-      <details class="parts-overview">
-        <summary>All parts ({{ allParts().length }}@if (partsWithoutData().length) { · {{ partsWithoutData().length }} without enough data})</summary>
-        <div class="table-wrap">
-          <table class="parts-table">
-            <thead>
-              <tr>
-                <th>Part</th>
-                <th>Status</th>
-                <th class="num">Value</th>
-                <th class="num">Similar units</th>
-                <th class="num">Ratio</th>
-                <th class="num">Counted</th>
-                <th>Counting since</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (i of allParts(); track i.component; let first = $first) {
-                <tr [class.primary-row]="first && i.component === 'SCANNER'">
-                  <td><strong>{{ partLabel(i.component) }}</strong></td>
-                  <td>
-                    @if (lacksData(i)) {
-                      <span class="chip chip-NODATA" title="The backend has too little data to judge this part yet">Not enough data</span>
-                    } @else if (i.status === 'OK') {
-                      <span class="muted">OK</span>
-                    } @else {
-                      <span [class]="'chip chip-' + i.status">{{ statusLabel(i) }}</span>
-                    }
-                  </td>
-                  <td class="num" [title]="valueHeader(i.component, i.metric)">{{ formatMetric(i.value, i.metric) }}</td>
-                  <td class="num">{{ formatMetric(i.modelMedian, i.metric) }}</td>
-                  <td class="num">@if (i.ratio !== null) { {{ i.ratio | number: '1.1-1' }}× } @else { — }</td>
-                  <td class="num" [title]="sampleHeader(i.component, i.metric)">{{ i.sample ?? '—' }}</td>
-                  <td>{{ i.countingSince | utcDate | date: 'dd.MM.yyyy' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </details>
-    }
 
     <dl class="stats">
       <div><dt>Tier</dt><dd><app-tier-badge [tier]="s.tier" /></dd></div>
@@ -300,38 +242,9 @@
   }
 </section>
 
-<!-- History: machine resets and "marked OK" -->
+<!-- OK history -->
 <details class="card history" (toggle)="onHistoryToggle($event)">
-  <summary><h2>History</h2> <span class="muted small">resets and parts marked OK</span></summary>
-
-  <h3>Machine resets</h3>
-  @if (resets.loading()) {
-    <div class="status">Loading…</div>
-  } @else if (resets.data()?.length) {
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Time</th><th>By</th><th>Note</th><th>Counts as new since</th></tr>
-        </thead>
-        <tbody>
-          @for (r of resets.data(); track r.id) {
-            <tr>
-              <td class="nowrap">{{ r.resetAt | utcDate | date: 'dd.MM.yyyy HH:mm:ss' }}</td>
-              <td>{{ r.resetBy }}</td>
-              <td class="wrap">{{ r.note || '—' }}</td>
-              <td class="nowrap">{{ r.countingFrom | utcDate | date: 'dd.MM.yyyy' }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  } @else if (resets.errorStatus() !== null && resets.errorStatus() !== 404) {
-    <div class="status error">{{ resets.error() }}</div>
-  } @else {
-    <div class="status muted">Never reset.</div>
-  }
-
-  <h3>Parts marked OK</h3>
+  <summary><h2>OK history</h2></summary>
   <app-call-status [call]="history" emptyText="Never marked OK." />
   @if (history.data(); as rows) {
     @if (rows.length) {
@@ -362,11 +275,7 @@
 </details>
 
 @if (dialogTarget(); as target) {
-  <app-mark-ok-dialog [unitId]="id()" [unitLabel]="summary()?.serialNumber ?? null" [target]="target" (saved)="onMarkedOk($event)" (closed)="dialogTarget.set(null)" />
-}
-
-@if (resetOpen() && summary(); as s) {
-  <app-reset-dialog [unitId]="id()" [unitLabel]="s.serialNumber" (saved)="onReset($event)" (closed)="resetOpen.set(false)" />
+  <app-mark-ok-dialog [unitId]="id()" [target]="target" (saved)="onMarkedOk($event)" (closed)="dialogTarget.set(null)" />
 }
 
 @if (toast(); as message) {

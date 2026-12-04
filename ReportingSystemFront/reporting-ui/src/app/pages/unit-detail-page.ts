@@ -1,12 +1,11 @@
-import { DatePipe, DecimalPipe, Location, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, DecimalPipe, Location, NgTemplateOutlet, PercentPipe } from '@angular/common';
 import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiCall } from '../core/api-call';
 import { AppMetaService } from '../core/app-meta.service';
 import { DevModeService } from '../core/dev-mode.service';
-import { FaultBreakdown, IssueAck, UnitEvent, UnitReset, UnitScore } from '../core/models';
-import { locationText } from '../shared/location';
+import { FaultBreakdown, ISSUE_COMPONENTS, IssueAck, UnitEvent, UnitScore } from '../core/models';
 import { UnitsApiService } from '../core/units-api.service';
 import { CallStatus } from '../shared/call-status';
 import {
@@ -14,20 +13,14 @@ import {
   isCollecting,
   issueDetail,
   issueHint,
+  issueOf,
   issueTitle,
-  formatMetric,
-  issuesOf,
-  lacksData,
   markedOkMessage,
   partLabel,
   partName,
   problemsOf,
-  sampleHeader,
-  statusLabel,
-  valueHeader,
 } from '../shared/issues';
 import { MarkOkDialog } from '../shared/mark-ok-dialog';
-import { ResetDialog } from '../shared/reset-dialog';
 import { TierBadge } from '../shared/tier-badge';
 import { UnitCharts } from '../shared/unit-charts';
 import { UtcDatePipe } from '../shared/utc-date.pipe';
@@ -44,8 +37,8 @@ export const NONE = '__none__';
 @Component({
   selector: 'app-unit-detail-page',
   imports: [
-    FormsModule, NgTemplateOutlet, RouterLink, DatePipe, DecimalPipe,
-    UtcDatePipe, TierBadge, CallStatus, MarkOkDialog, ResetDialog, UnitCharts,
+    FormsModule, NgTemplateOutlet, RouterLink, DatePipe, DecimalPipe, PercentPipe,
+    UtcDatePipe, TierBadge, CallStatus, MarkOkDialog,
   ],
   templateUrl: './unit-detail-page.html',
 })
@@ -78,12 +71,6 @@ export class UnitDetailPage {
   protected readonly issueHint = issueHint;
   protected readonly partLabel = partLabel;
   protected readonly partName = partName;
-  protected readonly locationText = locationText;
-  protected readonly statusLabel = statusLabel;
-  protected readonly formatMetric = formatMetric;
-  protected readonly lacksData = lacksData;
-  protected readonly valueHeader = valueHeader;
-  protected readonly sampleHeader = sampleHeader;
 
   /** Open "Mark as OK" dialog, or null. */
   protected readonly dialogTarget = signal<AckTarget | null>(null);
@@ -93,12 +80,6 @@ export class UnitDetailPage {
 
   protected readonly historyOpen = signal(false);
   protected readonly history = new ApiCall<IssueAck[]>();
-
-  // ---------- Machine reset ----------
-  protected readonly resetOpen = signal(false);
-  /** GET /api/units/{id}/resets – newest first; empty or failed means "never reset" / not available. */
-  protected readonly resets = new ApiCall<UnitReset[]>();
-  protected readonly lastReset = computed(() => this.resets.data()?.[0] ?? null);
 
   // ---------- Filters (client-side, applied to the loaded event lists) ----------
   protected readonly search = signal('');
@@ -175,17 +156,13 @@ export class UnitDetailPage {
     return this.unitFallback.error();
   });
 
-  /** Components with a problem – one message box each. */
+  /** Components with status ACTIVE or RECURRING – one message box each. */
   protected readonly problems = computed(() => problemsOf(this.summary()));
 
-  /** All parts of the unit, scanner first (for the parts overview table). */
-  protected readonly allParts = computed(() => issuesOf(this.summary()));
-
-  /** Parts the backend cannot judge yet (status OK, enoughData false). */
-  protected readonly partsWithoutData = computed(() => this.allParts().filter(lacksData));
-
   /** Components marked OK recently, still collecting new data (quiet note, no box). */
-  protected readonly collecting = computed(() => issuesOf(this.summary()).filter(isCollecting));
+  protected readonly collecting = computed(() =>
+    ISSUE_COMPONENTS.map((c) => issueOf(this.summary(), c)).filter(isCollecting),
+  );
 
   protected readonly maxFaults = computed(() =>
     Math.max(1, ...(this.faults.data() ?? []).map((f) => f.faults)),
@@ -201,9 +178,7 @@ export class UnitDetailPage {
         this.clearFilters();
         this.breakdownSearch.set('');
         this.dialogTarget.set(null);
-        this.resetOpen.set(false);
         this.history.reset();
-        this.resets.reset();
         this.loadAll(id);
       });
     });
@@ -229,23 +204,6 @@ export class UnitDetailPage {
     });
   }
 
-  protected loadResets(id = this.id()): void {
-    this.resets.run(this.api.unitResets(id, 50));
-  }
-
-  /** The POST answered with the unit as it is after the reset: show it, then refresh what depends on it. */
-  onReset(unit: UnitScore): void {
-    this.unit.setData(unit);
-    this.unitFallback.reset();
-    this.resetOpen.set(false);
-    this.dialogTarget.set(null);
-    this.showToast('Machine reset. It now counts as new.');
-    this.loadResets();
-    this.loadFaults();
-    if (this.historyOpen()) this.loadHistory();
-    this.meta.loadSummary(); // tier and part counts in the dashboard changed
-  }
-
   protected loadHistory(id = this.id()): void {
     this.history.run(this.api.ackHistory(id));
   }
@@ -256,14 +214,14 @@ export class UnitDetailPage {
     if (open) this.loadHistory();
   }
 
-  /** Back to where the user came from; the unit ranking when the page was opened directly. */
+  /** Back to where the user came from (list, part problems, …); the part problems page when opened directly. */
   protected goBack(event: Event): void {
     event.preventDefault();
     const state = this.location.getState() as { navigationId?: number } | null;
     if (state?.navigationId && state.navigationId > 1) {
       this.location.back();
     } else {
-      this.router.navigate(['/units']);
+      this.router.navigate(['/parts']);
     }
   }
 

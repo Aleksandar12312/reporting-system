@@ -3,6 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { MSG_MISSING_ENDPOINT, MSG_UNREACHABLE } from '../core/api-call';
+import { FAULT_KINDS } from '../core/models';
 import { HelpPage } from './help-page';
 
 describe('HelpPage', () => {
@@ -34,22 +35,10 @@ describe('HelpPage', () => {
     expect(messages).toContain('Unexpected error.');
   });
 
-  it('describes every event, grouped by category, with a search', async () => {
-    TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
-    });
-    const fixture = TestBed.createComponent(HelpPage);
-    await fixture.whenStable();
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('#events .events-table tbody tr').length).toBe(58);
-    expect(el.querySelector('#events')?.textContent).toContain('Floating ended before the target was reached');
-    const input = el.querySelector<HTMLInputElement>('.event-search input')!;
-    input.value = 'float';
-    input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    const names = [...el.querySelectorAll('#events .events-table tbody tr td:nth-child(2)')].map((td) => td.textContent?.trim());
-    expect(names).toContain('INCOMPLETE_FLOAT');
-    expect(names).toContain('FLOATED');
-    expect(names).not.toContain('JAMMED');
+  it('lists the fault kinds and the scanner / recycler hints', async () => {
+    const el = await create();
+    expect(el.querySelectorAll('.fault-list li').length).toBe(FAULT_KINDS.length);
+    expect(el.textContent).toContain('may need cleaning');
+    expect(el.textContent).toContain('may need to be checked');
   });
 });
